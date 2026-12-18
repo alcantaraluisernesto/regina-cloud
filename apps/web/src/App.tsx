@@ -31,6 +31,15 @@ const PrivacyPage = React.lazy(() =>
 const AdminMetricsPage = React.lazy(() =>
   import('./pages/AdminMetricsPage').then((m) => ({ default: m.AdminMetricsPage })),
 );
+const AuthPage = React.lazy(() =>
+  import('./pages/AuthPage').then((m) => ({ default: m.AuthPage })),
+);
+const DashboardPage = React.lazy(() =>
+  import('./pages/DashboardPage').then((m) => ({ default: m.DashboardPage })),
+);
+const AdminIntegrationsPage = React.lazy(() =>
+  import('./pages/AdminIntegrationsPage').then((m) => ({ default: m.AdminIntegrationsPage })),
+);
 
 function RouteFallback() {
   return (
@@ -56,6 +65,9 @@ export function AppRoutes() {
             <Route path="/waitlist" element={<WaitlistPage />} />
             <Route path="/privacy" element={<PrivacyPage />} />
             <Route path="/admin" element={<AdminMetricsPage />} />
+            <Route path="/admin/integrations" element={<AdminIntegrationsPage />} />
+            <Route path="/auth" element={<AuthPage />} />
+            <Route path="/dashboard" element={<DashboardPage />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </React.Suspense>

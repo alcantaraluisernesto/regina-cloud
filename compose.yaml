@@ -1,10 +1,62 @@
 services:
+  v2-postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${V2_POSTGRES_DB:-regina_v2}
+      POSTGRES_USER: ${V2_POSTGRES_USER:-regina_v2}
+      POSTGRES_PASSWORD: ${V2_POSTGRES_PASSWORD:?Set V2_POSTGRES_PASSWORD in .env}
+    volumes:
+      - regina_v2_postgres_data:/var/lib/postgresql/data
+    networks:
+      - regina_internal
+    mem_limit: 256m
+    cpus: 0.5
+    pids_limit: 64
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "3"
+
+  v2-redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "96mb", "--maxmemory-policy", "noeviction"]
+    volumes:
+      - regina_v2_redis_data:/data
+    networks:
+      - regina_internal
+    mem_limit: 128m
+    cpus: 0.25
+    pids_limit: 32
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "3"
+
   api:
     build:
       context: .
       dockerfile: infrastructure/docker/Dockerfile.api
-    image: regina-cloud-api:1.0.0
+    image: regina-cloud-api:2.0.0
     restart: unless-stopped
+    depends_on:
+      v2-postgres:
+        condition: service_healthy
+      v2-redis:
+        condition: service_healthy
     env_file:
       - .env
     environment:
@@ -13,6 +65,8 @@ services:
       API_PORT: "3001"
       SQLITE_DB_PATH: /data/regina-cloud.db
       LEGACY_VOTES_DB_PATH: /legacy-data/regina.db
+      V2_DATABASE_URL: postgres://${V2_POSTGRES_USER:-regina_v2}:${V2_POSTGRES_PASSWORD}@v2-postgres:5432/${V2_POSTGRES_DB:-regina_v2}
+      REDIS_URL: redis://v2-redis:6379
     ports:
       - "127.0.0.1:18089:3001"
     volumes:
@@ -37,6 +91,49 @@ services:
         max-size: "5m"
         max-file: "3"
 
+  worker:
+    image: regina-cloud-api:2.0.0
+    pull_policy: never
+    restart: unless-stopped
+    command: ["node", "apps/api/dist/v2/worker.js"]
+    depends_on:
+      api:
+        condition: service_healthy
+      v2-postgres:
+        condition: service_healthy
+      v2-redis:
+        condition: service_healthy
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      V2_DATABASE_URL: postgres://${V2_POSTGRES_USER:-regina_v2}:${V2_POSTGRES_PASSWORD}@v2-postgres:5432/${V2_POSTGRES_DB:-regina_v2}
+      REDIS_URL: redis://v2-redis:6379
+    networks:
+      - regina_internal
+      - regina_outbound
+    read_only: true
+    tmpfs:
+      - /tmp:size=32m,noexec,nosuid
+    cap_drop:
+      - ALL
+    security_opt:
+      - "no-new-privileges:true"
+    mem_limit: 192m
+    cpus: 0.35
+    pids_limit: 64
+    healthcheck:
+      test: ["CMD", "node", "-e", "const fs=require('node:fs'); const ts=Number(fs.readFileSync('/tmp/worker-heartbeat','utf8')); process.exit(Date.now()-ts<20000?0:1)"]
+      interval: 15s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "3"
+
   web:
     build:
       context: .
@@ -44,7 +141,7 @@ services:
       args:
         VITE_API_BASE_URL: /api/v1
         VITE_SITE_URL: https://regina.167-233-144-148.sslip.io
-    image: regina-cloud-web:1.0.0
+    image: regina-cloud-web:2.0.0
     restart: unless-stopped
     depends_on:
       api:
@@ -72,6 +169,8 @@ services:
 
 volumes:
   regina_cloud_data:
+  regina_v2_postgres_data:
+  regina_v2_redis_data:
 
 networks:
   regina_internal:

@@ -10,6 +10,7 @@ import type {
 import { DEFAULT_CONFIGURATOR_PRICING } from './defaults.js';
 
 export * from './defaults.js';
+export * from './v2-client.js';
 
 export const ALLOWED_EVENTS = [
   'page_view',

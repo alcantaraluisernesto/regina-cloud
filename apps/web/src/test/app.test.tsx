@@ -5,6 +5,7 @@ import { ResourceConfigurator } from '../components/ResourceConfigurator';
 import { WaitlistWizard } from '../components/WaitlistWizard';
 import { CatalogueProvider } from '../context/CatalogueContext';
 import { AndroidBuildCloudPage } from '../pages/AndroidBuildCloudPage';
+import { AuthPage } from '../pages/AuthPage';
 
 describe('Regina Cloud Web UI', () => {
   beforeEach(() => {
@@ -113,5 +114,17 @@ describe('Regina Cloud Web UI', () => {
     expect(screen.getByText(/regina build assembleDebug/i)).toBeInTheDocument();
     expect(screen.getByText(/regina build bundleRelease/i)).toBeInTheDocument();
     expect(screen.getByText(/No remote builds are executed/i)).toBeInTheDocument();
+  });
+
+  it('renders V2 AuthPage cleanly separating explicit V2 registration from V1 waitlist', async () => {
+    render(
+      <MemoryRouter>
+        <AuthPage />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByText(/Create a Regina Cloud V2 account/i)).toBeInTheDocument();
+    expect(screen.getByText(/V1 waitlist signups never create accounts automatically/i)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Join the V1 early-access waitlist instead/i })).toBeInTheDocument();
   });
 });

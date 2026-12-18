@@ -1,3 +1,5 @@
+export * from './v2.js';
+
 export type BillingUnit = 'month' | 'hour' | 'custom';
 
 export type PurchaseIntent =

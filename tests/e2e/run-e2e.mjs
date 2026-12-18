@@ -66,6 +66,9 @@ async function main() {
       '/about',
       '/waitlist',
       '/privacy',
+      '/auth',
+      '/dashboard',
+      '/admin/integrations',
       '/robots.txt',
       '/sitemap.xml',
     ];
@@ -206,6 +209,100 @@ async function main() {
       });
       assert.equal(res.status, 202);
     });
+
+    await runStep('OPS-01 V2 Simulation E2E: register -> verify -> AI proposal -> quote -> order -> signed payment -> active server', async () => {
+      const v2Email = `v2-e2e-${Date.now()}@example.co.uk`;
+      const regRes = await fetch(`${BASE_URL}/api/v2/auth/register`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: v2Email, password: 'StrongV2Password123!', name: 'V2 E2E' }),
+      });
+      assert.equal(regRes.status, 201);
+      const regData = await regRes.json();
+      const authHeaders = {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${regData.session_token}`,
+      };
+
+      const verRes = await fetch(`${BASE_URL}/api/v2/auth/verify`, {
+        method: 'POST',
+        headers: authHeaders,
+        body: JSON.stringify({ token: regData.simulated_verification_token }),
+      });
+      assert.equal(verRes.status, 200);
+
+      const sshRes = await fetch(`${BASE_URL}/api/v2/ssh-keys`, {
+        method: 'POST',
+        headers: authHeaders,
+        body: JSON.stringify({
+          name: 'e2e-key',
+          public_key:
+            'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMockPublicKeyPayloadForTestingReginaCloud123456 e2e@regina',
+        }),
+      });
+      assert.equal(sshRes.status, 201);
+      const sshKeyId = (await sshRes.json()).ssh_key.id;
+
+      const aiRes = await fetch(`${BASE_URL}/api/v2/assistant/proposals`, {
+        method: 'POST',
+        headers: authHeaders,
+        body: JSON.stringify({ prompt: 'Necesito Spring Boot, PostgreSQL y Docker por menos de £20 al mes.' }),
+      });
+      assert.equal(aiRes.status, 200);
+      const aiData = await aiRes.json();
+      assert.equal(aiData.preview_breakdown.total_gbp_minor, 1499);
+
+      const qRes = await fetch(`${BASE_URL}/api/v2/quotes`, {
+        method: 'POST',
+        headers: authHeaders,
+        body: JSON.stringify({
+          plan_slug: aiData.proposal.plan,
+          location: aiData.proposal.location,
+          image: aiData.proposal.image,
+          templates: aiData.proposal.templates,
+          managed_stack: aiData.proposal.managed_stack,
+          backup: false,
+          include_ipv4: false,
+        }),
+      });
+      assert.equal(qRes.status, 201);
+      const quote = (await qRes.json()).quote;
+
+      const ordRes = await fetch(`${BASE_URL}/api/v2/orders`, {
+        method: 'POST',
+        headers: authHeaders,
+        body: JSON.stringify({
+          quote_id: quote.id,
+          ssh_key_id: sshKeyId,
+          expected_total_gbp_minor: quote.breakdown.total_gbp_minor,
+          expected_quote_version: quote.version,
+          accept_terms: true,
+        }),
+      });
+      assert.equal(ordRes.status, 201);
+      const orderId = (await ordRes.json()).order.id;
+
+      const chkRes = await fetch(`${BASE_URL}/api/v2/orders/${orderId}/checkout`, {
+        method: 'POST',
+        headers: authHeaders,
+        body: '{}',
+      });
+      assert.equal(chkRes.status, 200);
+
+      const payRes = await fetch(`${BASE_URL}/api/v2/orders/${orderId}/simulate-payment`, {
+        method: 'POST',
+        headers: authHeaders,
+        body: '{}',
+      });
+      assert.equal(payRes.status, 200);
+
+      const srvRes = await fetch(`${BASE_URL}/api/v2/servers`, { headers: authHeaders });
+      assert.equal(srvRes.status, 200);
+      const servers = (await srvRes.json()).servers;
+      assert.equal(servers.length, 1);
+      assert.equal(servers[0].observed_state, 'active');
+      assert.equal(servers[0].is_simulated, true);
+    });
   }
 
   if (ADMIN_API_TOKEN) {
@@ -219,6 +316,28 @@ async function main() {
       assert.ok(data.legacy_sqlite_votes);
     });
   }
+
+  await runStep('GET /api/v2/health confirms isolated Postgres V2 DB & Simulation mode', async () => {
+    const res = await fetch(`${BASE_URL}/api/v2/health`);
+    assert.equal(res.status, 200);
+    const data = await res.json();
+    assert.equal(data.status, 'ok');
+    assert.equal(data.v2_db_ok, true);
+    assert.equal(data.runtime_mode, 'simulation');
+  });
+
+  await runStep('GET /api/v2/catalog returns simulated V2 plans & pilot templates', async () => {
+    const res = await fetch(`${BASE_URL}/api/v2/catalog`);
+    assert.equal(res.status, 200);
+    const data = await res.json();
+    assert.equal(data.is_simulation, true);
+    assert.ok(data.plans.length >= 4);
+  });
+
+  await runStep('GET /api/v2/servers rejects unauthenticated access (401)', async () => {
+    const res = await fetch(`${BASE_URL}/api/v2/servers`);
+    assert.equal(res.status, 401);
+  });
 
   if (CMS_URL) {
     await runStep(`Directus CMS regression check (${CMS_URL}/server/health)`, async () => {

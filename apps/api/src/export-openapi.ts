@@ -12,6 +12,7 @@ async function main() {
     SQLITE_DB_PATH: ':memory:',
     ADMIN_API_TOKEN: 'openapi-export-placeholder-token',
     ANALYTICS_SALT: 'openapi-export-placeholder-salt',
+    KMS_MASTER_KEY: 'openapi-export-placeholder-kms-key',
   });
 
   const { app } = await buildApp({ config });

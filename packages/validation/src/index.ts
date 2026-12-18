@@ -9,6 +9,7 @@ import {
 } from './client.js';
 
 export * from './client.js';
+export * from './v2.js';
 
 const FORBIDDEN_ANALYTICS_KEYS = new Set([
   'email',

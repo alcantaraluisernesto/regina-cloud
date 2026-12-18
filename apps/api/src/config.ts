@@ -18,6 +18,10 @@ export interface ApiConfig {
   rateLimitWindowMs: number;
   privacyNoticeVersion: string;
   dataRetentionDays: number;
+  v2DatabaseUrl: string;
+  redisUrl: string;
+  kmsMasterKey: string;
+  stripeSimulatedWebhookSecret: string;
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): ApiConfig {
@@ -31,6 +35,12 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ApiConfig {
     env.ADMIN_API_TOKEN || (nodeEnv === 'production' ? '' : 'dev-only-admin-token-change-me');
   const analyticsSalt =
     env.ANALYTICS_SALT || (nodeEnv === 'production' ? '' : 'dev-only-analytics-salt-change-me');
+  const kmsMasterKey =
+    env.KMS_MASTER_KEY || (nodeEnv === 'production' ? '' : 'dev-only-kms-master-key-change-me-32b');
+  const v2DatabaseUrl = env.V2_DATABASE_URL || '';
+  const redisUrl = env.REDIS_URL || '';
+  const stripeSimulatedWebhookSecret =
+    env.STRIPE_SIMULATED_WEBHOOK_SECRET || 'whsec_sim_regina_v2_local_deterministic_secret';
 
   if (nodeEnv === 'production') {
     if (!adminApiToken || adminApiToken.length < 24) {
@@ -38,6 +48,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ApiConfig {
     }
     if (!analyticsSalt || analyticsSalt.length < 24) {
       throw new Error('ANALYTICS_SALT must be set (at least 24 characters) in production.');
+    }
+    if (!kmsMasterKey || kmsMasterKey.length < 24) {
+      throw new Error('KMS_MASTER_KEY must be set (at least 24 characters) in production.');
     }
     if (storageDriver === 'directus' && !directusStaticToken) {
       throw new Error('DIRECTUS_STATIC_TOKEN is required when STORAGE_DRIVER=directus.');
@@ -68,5 +81,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ApiConfig {
     rateLimitWindowMs: Number(env.RATE_LIMIT_WINDOW_MS || 60_000),
     privacyNoticeVersion: env.PRIVACY_NOTICE_VERSION || PRIVACY_NOTICE_VERSION,
     dataRetentionDays: Number(env.DATA_RETENTION_DAYS || 365),
+    v2DatabaseUrl,
+    redisUrl,
+    kmsMasterKey,
+    stripeSimulatedWebhookSecret,
   };
 }

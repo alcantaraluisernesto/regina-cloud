@@ -19,10 +19,15 @@ import { assignExperimentVariant, computeVisitorHash } from './services/experime
 import { computeAdminMetrics } from './services/metrics.js';
 import { createStorageAdapter } from './storage/factory.js';
 import type { StorageAdapter } from './storage/interface.js';
+import { createV2Context, type V2Context } from './v2/context.js';
+import { createV2Database } from './v2/db.js';
+import { registerV2Routes } from './v2/routes.js';
 
 export interface BuildAppOptions {
   config?: ApiConfig;
   storage?: StorageAdapter;
+  v2Context?: V2Context;
+  autoDrainInProcess?: boolean;
 }
 
 function formatZodError(error: ZodError) {
@@ -50,10 +55,19 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<{
   app: FastifyInstance;
   storage: StorageAdapter;
   config: ApiConfig;
+  v2: V2Context;
 }> {
   const config = options.config ?? loadConfig();
   const storage = options.storage ?? createStorageAdapter(config);
   await storage.init();
+
+  const v2 =
+    options.v2Context ??
+    createV2Context({
+      db: await createV2Database(config.v2DatabaseUrl),
+      kmsMasterKey: config.kmsMasterKey,
+      simulatedWebhookSecret: config.stripeSimulatedWebhookSecret,
+    });
 
   const app = Fastify({
     logger: config.logLevel === 'silent' ? false : { level: config.logLevel },
@@ -74,8 +88,9 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<{
       }
       return callback(null, false);
     },
-    methods: ['GET', 'POST', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization'],
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'Stripe-Signature'],
+    credentials: true,
   });
 
   await app.register(rateLimit, {
@@ -660,9 +675,35 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<{
     },
   );
 
-  app.addHook('onClose', async () => {
-    await storage.close();
+  await registerV2Routes(app, v2, {
+    isProduction: config.nodeEnv === 'production',
+    autoDrainInProcess: options.autoDrainInProcess ?? false,
   });
 
-  return { app, storage, config };
+  app.get('/api/v2/health', async (_req, reply) => {
+    const [v1Check, v2DbOk, runtime] = await Promise.all([
+      storage.healthCheck(),
+      v2.db.healthCheck(),
+      v2.getRuntimeConfig().catch(() => null),
+    ]);
+    const ok = v1Check.ok && v2DbOk;
+    return reply.code(ok ? 200 : 503).send({
+      status: ok ? 'ok' : 'degraded',
+      v1_storage: storage.driver,
+      v2_db: v2.db.kind,
+      v2_db_ok: v2DbOk,
+      runtime_mode: runtime?.mode ?? 'unknown',
+      kill_switch: runtime?.kill_switch ?? false,
+      timestamp: new Date().toISOString(),
+    });
+  });
+
+  app.addHook('onClose', async () => {
+    await storage.close();
+    if (!options.v2Context) {
+      await v2.db.close();
+    }
+  });
+
+  return { app, storage, config, v2 };
 }

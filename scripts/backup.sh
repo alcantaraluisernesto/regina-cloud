@@ -40,6 +40,14 @@ if docker ps --format '{{.Names}}' | grep -qx 'scenerush-content-database-1'; th
   gzip -t "${TARGET_DIR}/directus-postgres.sql.gz"
 fi
 
+# 5. Regina Cloud V2 Transactional PostgreSQL logical backup (isolated from Directus)
+if docker ps --format '{{.Names}}' | grep -qx 'regina-cloud-v2-postgres-1'; then
+  docker exec regina-cloud-v2-postgres-1 sh -c \
+    'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" --no-owner --no-acl' \
+    | gzip -9 > "${TARGET_DIR}/regina-v2-postgres.sql.gz"
+  gzip -t "${TARGET_DIR}/regina-v2-postgres.sql.gz"
+fi
+
 chmod 600 "${TARGET_DIR}"/* || true
 (cd "${TARGET_DIR}" && sha256sum * > SHA256SUMS)
 chmod 600 "${TARGET_DIR}/SHA256SUMS"

@@ -1,89 +1,47 @@
-# Regina Cloud
+# Regina Cloud (V1 + V2)
 
-Early-access commercial validation platform for proposed UK & European cloud infrastructure services in GBP (£).
+Early-access commercial validation platform (**V1**) and managed cloud server control plane (**V2**, initial mode: **Simulation**) for UK & European infrastructure in GBP (£).
 
 - **Live Preview**: https://regina.167-233-144-148.sslip.io/
-- **OpenAPI Specification**: [`docs/openapi.json`](docs/openapi.json) (and live at `/api/v1/openapi.json`)
+- **Customer Portal (V2)**: `/auth` and `/dashboard`
+- **Platform Admin & Secret Vault (V2, 2FA enforced)**: `/admin/integrations`
+- **V1 Commercial Validation Insights**: `/admin` and Directus (`https://cms.167.233.144.148.sslip.io/`)
+- **OpenAPI 3.1 Specification**: [`docs/openapi.json`](docs/openapi.json) (`/api/v1/openapi.json`)
+- **Phase 00 Public Access RCA**: [`docs/phase00-public-access-rca.md`](docs/phase00-public-access-rca.md)
 - **Storage & Isolation Architecture**: [`docs/storage-architecture.md`](docs/storage-architecture.md)
-- **Technical Review & Verification Report**: [`REVIEW.md`](REVIEW.md)
+- **Technical Review & V2 QA Matrix**: [`REVIEW.md`](REVIEW.md)
 
-## Repository Layout
+## Architecture Overview
 
-```text
-regina-cloud/
-  apps/
-    web/                  # React 19, TypeScript, Vite, Tailwind CSS, Lucide, @fontsource/inter
-    api/                  # Node.js 24, Fastify 5, Zod, OpenAPI 3.1, Directus & SQLite adapters
-  packages/
-    ui/                   # Shared shadcn/ui-inspired accessible primitives
-    types/                # Shared domain TypeScript interfaces
-    validation/           # Zod schemas, PII-free analytics guards, GBP pricing calculator
-  infrastructure/
-    docker/               # Hardened multi-stage Dockerfiles & Nginx SPA config
-    caddy/                # Production Caddyfile routing (/api, /health, SPA)
-    directus/             # Idempotent regina_* schema, least-privilege RBAC, Insights & isolation check
-  scripts/
-    deploy.sh             # Backup -> build/start Compose -> validate/reload Caddy -> smoke & CMS check
-    backup.sh             # Timestamped Caddy + SQLite + PostgreSQL backups with SHA256SUMS
-    rollback.sh           # Instant Caddy cutback to untouched /opt/regina-preview (127.0.0.1:18087)
-  tests/
-    e2e/                  # Reproducible end-to-end verification suite
-  docs/                   # OpenAPI spec and architecture notes
-  compose.yaml            # Hardened Docker Compose stack with resource limits
-  .env.example            # Template environment file (never commit .env)
-  REVIEW.md               # Independent review brief for ChatGPT Codex
-```
+- **Public V1 Stack (Preserved 100%)**: British English marketing pages, GBP configurator, 4-step deduplicated waitlist, zero-PII analytics, and Directus `regina_*` collections (`/api/v1/*`). Waitlist signups never create V2 accounts.
+- **V2 Control Plane (`/api/v2/*`)**:
+  - **Transactional Database**: Isolated PostgreSQL 17 (`regina-cloud-v2-postgres-1`, 31 tables, versioned SQL migration `infrastructure/postgres/migrations/001_v2_initial.sql`) strictly separated from Directus/SceneRush. Uses `@electric-sql/pglite` automatically for zero-Docker local development & CI tests.
+  - **Background Worker & Queue**: Redis 7 (`regina-cloud-v2-redis-1`) + `regina-cloud-worker-1` polling PostgreSQL transactional `outbox` with heartbeat healthchecks and automatic recovery on Redis interruption.
+  - **Initial Mode (`simulation`)**: Deterministic local Hetzner, Stripe, OpenAI/DeepSeek, and captured-email adapters with zero outbound calls to paid providers. Switching to `production` is strictly gated on verified live-mode credentials and 2FA-authenticated administrators.
+  - **Envelope-Encrypted Secret Vault**: Write-only integration credentials encrypted per version with AES-256-GCM DEKs wrapped by external `KMS_MASTER_KEY`.
 
 ## Quick Start (Local Development)
-
-Requires Node.js >= 22.13 (Node 24 LTS recommended) and `pnpm@10.15.1`.
 
 ```bash
 pnpm install
 cp .env.example .env
-# Edit .env and set ADMIN_API_TOKEN & ANALYTICS_SALT (STORAGE_DRIVER=sqlite works out of the box)
-
 pnpm build
 pnpm dev
 ```
 
-- Web UI: `http://127.0.0.1:5173`
-- Fastify API: `http://127.0.0.1:3001` (OpenAPI JSON at `/api/v1/openapi.json`)
+- Web UI: `http://127.0.0.1:5173` (V1 public pages + V2 `/auth`, `/dashboard`, `/admin/integrations`)
+- Fastify API (V1 + V2): `http://127.0.0.1:3001` (auto-initialises PGlite + SQLite in local dev!)
 
 ## Running Tests
 
 ```bash
 pnpm typecheck
-pnpm test                                      # Unit (@regina/validation, @regina/web) + Integration (@regina/api)
-BASE_URL=http://127.0.0.1:18088 ALLOW_WRITE_TESTS=true pnpm test:e2e
+pnpm test                                      # V1 + V2 validation (9), API/Postgres QA suites (5), React UI (4)
+BASE_URL=https://regina.167-233-144-148.sslip.io pnpm test:e2e
 ```
 
-## Production Deployment (Hetzner CX23)
+## Production Operations (Hetzner CX23)
 
-1. Copy `.env.example` to `/opt/regina-cloud/.env` (`chmod 600`) with generated secrets (`ADMIN_API_TOKEN`, `ANALYTICS_SALT`, and `DIRECTUS_STATIC_TOKEN` for `STORAGE_DRIVER=directus`).
-2. Provision isolated Directus `regina_*` collections, least-privilege policy, and Insights dashboard:
-   ```bash
-   DIRECTUS_URL=http://127.0.0.1:8055 DIRECTUS_ADMIN_EMAIL=... DIRECTUS_ADMIN_PASSWORD=... \
-     REGINA_SERVICE_TOKEN=... LEGACY_VOTES_DB_PATH=/opt/regina-preview/data/regina.db \
-     node infrastructure/directus/bootstrap-directus.mjs
-   ```
-3. Verify isolation between Regina Cloud and existing SceneRush collections:
-   ```bash
-   DIRECTUS_URL=http://127.0.0.1:8055 DIRECTUS_STATIC_TOKEN=... \
-     node infrastructure/directus/verify-isolation.mjs
-   ```
-4. Deploy safely (runs automated backup, container healthchecks, Caddy reload, and CMS regression check):
-   ```bash
-   bash scripts/deploy.sh
-   ```
-5. Instant rollback (if ever required):
-   ```bash
-   bash scripts/rollback.sh
-   ```
-
-## Commercial Validation Principles
-
-- All pages are written in **British English** with **GBP (£)** pricing.
-- All plans, prices, and UK regions are explicitly marked as **proposed pre-launch offers** with **no payment or binding reservation**.
-- Historical votes from `/opt/regina-preview/data/regina.db` are preserved as aggregated counts in `regina_legacy_votes` and never fabricated into individual leads.
-- Analytics events strictly enforce a 9-event allowlist and reject personal data (no emails, names, phone numbers, or raw IP addresses).
+- **Deploy**: `bash scripts/deploy.sh` (automated backup → Docker Compose build/up → healthchecks → Caddy validate/reload → Regina + Directus CMS regression checks)
+- **Backup**: `bash scripts/backup.sh` (Caddyfile, `/opt/regina-preview`, Directus Postgres, V2 transactional Postgres + SHA256SUMS)
+- **Rollback to V1 Preview**: `bash scripts/rollback.sh` (restores Caddy cutover to untouched `127.0.0.1:18087`)

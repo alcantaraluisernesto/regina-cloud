@@ -38,6 +38,7 @@ COPY --from=builder --chown=node:node /app/packages/validation/node_modules ./pa
 COPY --from=builder --chown=node:node /app/apps/api/package.json ./apps/api/
 COPY --from=builder --chown=node:node /app/apps/api/dist ./apps/api/dist
 COPY --from=builder --chown=node:node /app/apps/api/node_modules ./apps/api/node_modules
+COPY --chown=node:node infrastructure/postgres/migrations ./infrastructure/postgres/migrations
 
 USER node
 EXPOSE 3001

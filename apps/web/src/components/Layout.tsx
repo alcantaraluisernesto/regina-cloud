@@ -82,9 +82,15 @@ export function Layout({ children }: { children: React.ReactNode }) {
             ))}
             <Link
               to="/waitlist"
-              className={cn(buttonVariants({ variant: 'primary', size: 'sm' }), 'ml-3')}
+              className={cn(buttonVariants({ variant: 'secondary', size: 'sm' }), 'ml-3')}
             >
               Join Waitlist
+            </Link>
+            <Link
+              to="/dashboard"
+              className={cn(buttonVariants({ variant: 'primary', size: 'sm' }), 'ml-1.5')}
+            >
+              Create Server
             </Link>
           </nav>
 
@@ -123,9 +129,15 @@ export function Layout({ children }: { children: React.ReactNode }) {
               ))}
               <Link
                 to="/waitlist"
-                className={cn(buttonVariants({ variant: 'primary', size: 'md' }), 'mt-2 w-full')}
+                className={cn(buttonVariants({ variant: 'secondary', size: 'md' }), 'mt-2 w-full')}
               >
                 Join Waitlist
+              </Link>
+              <Link
+                to="/dashboard"
+                className={cn(buttonVariants({ variant: 'primary', size: 'md' }), 'w-full')}
+              >
+                Create Server
               </Link>
             </div>
           </nav>
@@ -234,6 +246,11 @@ export function Layout({ children }: { children: React.ReactNode }) {
                 <li>
                   <Link to="/admin" className="hover:text-[#F8FAFC]">
                     Validation Panel
+                  </Link>
+                </li>
+                <li>
+                  <Link to="/admin/integrations" className="hover:text-[#F8FAFC]">
+                    Admin Integrations (V2)
                   </Link>
                 </li>
               </ul>
