@@ -1,0 +1,26 @@
+# Additive isolated preview block for Deployfin redesign (pre-production).
+# Keeps regina.167-233-144-148.sslip.io and cms.167.233.144.148.sslip.io untouched.
+preview.167-233-144-148.sslip.io {
+    encode zstd gzip
+
+    header {
+        X-Robots-Tag "noindex, nofollow"
+        Strict-Transport-Security "max-age=31536000; includeSubDomains"
+        X-Content-Type-Options "nosniff"
+        Referrer-Policy "strict-origin-when-cross-origin"
+        X-Frame-Options "DENY"
+        -Server
+    }
+
+    handle /api/* {
+        reverse_proxy 127.0.0.1:18089
+    }
+
+    handle /health {
+        reverse_proxy 127.0.0.1:18089
+    }
+
+    handle {
+        reverse_proxy 127.0.0.1:18090
+    }
+}

@@ -17,6 +17,7 @@ import * as React from 'react';
 import { useCatalogue } from '../context/CatalogueContext';
 import { trackEvent } from '../lib/analytics';
 import { ApiError, submitFeedback } from '../lib/api';
+import { BRAND_NAME, getRouteMeta } from '../lib/brand';
 import { useDocumentMeta } from '../lib/seo';
 
 export function AboutPage() {
@@ -29,10 +30,12 @@ export function AboutPage() {
   const [error, setError] = React.useState<string | null>(null);
   const [submitted, setSubmitted] = React.useState(false);
 
-  useDocumentMeta(
-    'About · Regina Cloud Early-Access Validation',
-    'Learn why Regina Cloud is validating UK and European cloud demand in GBP before purchasing hardware, and share direct hosting feedback.',
-  );
+  const meta = getRouteMeta('/about');
+  useDocumentMeta({
+    title: meta.title,
+    description: meta.description,
+    canonicalPath: '/about',
+  });
 
   const handleFeedbackSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -67,34 +70,36 @@ export function AboutPage() {
   };
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-14 sm:px-6 lg:px-8 lg:py-20">
-      <Badge variant="cyan">About Regina Cloud</Badge>
-      <h1 className="mt-3 text-4xl font-bold tracking-tight text-[#F8FAFC] sm:text-5xl">
+    <div className="df-container max-w-4xl py-12 lg:py-16">
+      <Badge variant="mint">About {BRAND_NAME}</Badge>
+      <h1 className="df-display mt-4 text-[#F3F9F7]">
         Validating developer-first UK &amp; European cloud infrastructure
       </h1>
 
-      <div className="mt-8 space-y-5 text-base leading-relaxed text-[#CBD5E1]">
+      <div className="df-measure mt-8 space-y-5 text-base leading-relaxed text-[#BDD1D6]">
         <p>
-          Regina Cloud started with a practical question: why do UK and European developers still
-          face unpredictable USD cloud invoices, punitive data-egress charges, or slow shared CI
-          runners just to deploy straightforward Linux servers and Android builds?
+          {BRAND_NAME} started with a practical question: why do UK and European developers still
+          face unpredictable USD cloud invoices, punitive data-egress charges, or opaque instance
+          tiers just to deploy straightforward Linux servers and Android builds?
         </p>
         <p>
-          Rather than buying servers blindly or publishing inflated marketing promises, we are
-          running an open commercial validation phase first. Every waitlist registration, saved
-          resource configuration, and qualitative feedback note directly informs which services,
-          hardware specs, and regions we invest in first.
+          Rather than buying servers blindly or publishing inflated marketing promises, we run an
+          open simulation and early-access validation workspace first. Every waitlist registration,
+          saved resource configuration, and qualitative feedback note directly informs which
+          services, hardware specs, and regions we prioritise first.
         </p>
         <p>
           We commit to plain-spoken transparency: no fabricated customer testimonials, no invented
-          SLAs, no dark-pattern marketing checkboxes, and zero charges during early access.
+          SLAs, no dark-pattern marketing checkboxes, and zero real charges in simulation mode.
         </p>
       </div>
 
       {/* Standalone Feedback Form */}
-      <Card className="mt-12 border-[#2B3958]">
+      <Card className="mt-12">
         <CardHeader>
-          <Badge variant="indigo" className="w-fit">Direct Feedback</Badge>
+          <Badge variant="neutral" className="w-fit">
+            Direct Feedback
+          </Badge>
           <CardTitle className="mt-2 text-2xl">
             Share a hosting frustration without signing up
           </CardTitle>
@@ -106,8 +111,11 @@ export function AboutPage() {
         <CardContent>
           {submitted ? (
             <Alert variant="success">
-              <div className="flex items-start gap-2">
-                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+              <div className="flex items-start gap-2.5">
+                <CheckCircle2
+                  className="mt-0.5 h-5 w-5 shrink-0 text-[#80F1CC]"
+                  aria-hidden="true"
+                />
                 <div>
                   Thank you—your feedback has been recorded and will directly inform our launch
                   decisions.
@@ -132,7 +140,9 @@ export function AboutPage() {
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
-                  <Label htmlFor="fb-product" className="mb-1.5">Related service</Label>
+                  <Label htmlFor="fb-product" className="mb-2">
+                    Related service
+                  </Label>
                   <Select
                     id="fb-product"
                     value={productSlug}
@@ -146,7 +156,7 @@ export function AboutPage() {
                   </Select>
                 </div>
                 <div>
-                  <Label htmlFor="fb-provider" className="mb-1.5">
+                  <Label htmlFor="fb-provider" className="mb-2">
                     Current provider (optional)
                   </Label>
                   <Input
@@ -160,7 +170,7 @@ export function AboutPage() {
               </div>
 
               <div>
-                <Label htmlFor="fb-message" className="mb-1.5">
+                <Label htmlFor="fb-message" className="mb-2">
                   What is your biggest frustration with your current hosting provider?
                 </Label>
                 <Textarea

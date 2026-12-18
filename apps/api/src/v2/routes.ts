@@ -319,11 +319,12 @@ export async function registerV2Routes(
           });
         }
 
+        const publicBrand = process.env.PUBLIC_BRAND_NAME?.trim() || 'Deployfin';
         const runtime = await ctx.getRuntimeConfig();
         await ctx.captureEmail({
           to: parsed.data.email.trim(),
-          subject: 'Verify your Regina Cloud email address',
-          body: `Use verification token ${verifyToken} to verify your Regina Cloud account before creating servers.`,
+          subject: `Verify your ${publicBrand} email address`,
+          body: `Use verification token ${verifyToken} to verify your ${publicBrand} account before planning simulated servers.`,
           metadata: { type: 'email_verify', user_id: created.userId },
         });
         await ctx.writeAudit({
@@ -423,10 +424,11 @@ export async function registerV2Routes(
          VALUES ($1,$2,'email_verify',$3,NOW() + INTERVAL '24 hours')`,
         [randomUUID(), auth.user_id, sha256Hex(verifyToken)],
       );
+      const publicBrand = process.env.PUBLIC_BRAND_NAME?.trim() || 'Deployfin';
       const runtime = await ctx.getRuntimeConfig();
       await ctx.captureEmail({
         to: auth.email,
-        subject: 'Your new Regina Cloud verification link',
+        subject: `Your new ${publicBrand} verification link`,
         body: `Verification token: ${verifyToken}`,
         metadata: { type: 'email_verify_resend', user_id: auth.user_id },
       });
@@ -602,8 +604,6 @@ export async function registerV2Routes(
         [emailNorm],
       );
       const user = userRes.rows[0];
-      const runtime = await ctx.getRuntimeConfig();
-
       if (user) {
         const resetToken = generateOpaqueToken(24);
         await ctx.db.query(
@@ -611,16 +611,15 @@ export async function registerV2Routes(
            VALUES ($1,$2,'password_reset',$3,NOW() + INTERVAL '1 hour')`,
           [randomUUID(), user.id, sha256Hex(resetToken)],
         );
+        const publicBrand = process.env.PUBLIC_BRAND_NAME?.trim() || 'Deployfin';
         await ctx.captureEmail({
           to: user.email,
-          subject: 'Regina Cloud password reset request',
+          subject: `${publicBrand} password reset request`,
           body: `Password reset token: ${resetToken}. All active sessions will be revoked when confirmed.`,
           metadata: { type: 'password_reset', user_id: user.id },
         });
-        if (runtime.mode === 'simulation') {
-          return { accepted: true, simulated_reset_token: resetToken };
-        }
       }
+      // Security: NEVER return reset tokens or account-existence signals in the public HTTP response (even in simulation).
       return { accepted: true };
     },
   );

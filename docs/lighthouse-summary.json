@@ -1,7 +1,9 @@
 {
-  "generated_at": "2026-12-18T18:53:41.459Z",
-  "target": "Production Vite dist + Fastify API (http://127.0.0.1:4173/)",
-  "note": "Workstation headless Chrome encountered corporate TLS interception on *.sslip.io (net_error -15); TLS 1.3 validity on https://regina.167-233-144-148.sslip.io/ was verified independently via openssl s_client and curl.",
+  "generated_at": "2026-12-18T20:22:31.360Z",
+  "branch": "design/deployfin-redesign",
+  "target": "Prerendered Deployfin Vite dist + Fastify V1/V2 API (http://127.0.0.1:18418/)",
+  "measurement_type": "Lab (Lighthouse headless Chrome — separate from CrUX p75 field data)",
+  "note": "Lab Lighthouse results against local prerendered production bundle. Corporate macOS Microsoft Defender (com.microsoft.wdav.netext) still blocks Chrome TLS on *.sslip.io; server TLS 1.3 and prerendered HTML are verified independently via openssl s_client and curl.",
   "presets": {
     "mobile": {
       "scores": {
@@ -14,8 +16,8 @@
         "first_contentful_paint": "0.8 s",
         "largest_contentful_paint": "0.8 s",
         "total_blocking_time": "0 ms",
-        "cumulative_layout_shift": "0.019",
-        "speed_index": "1.2 s"
+        "cumulative_layout_shift": "0",
+        "speed_index": "0.8 s"
       }
     },
     "desktop": {
@@ -26,10 +28,10 @@
         "seo": 100
       },
       "metrics": {
-        "first_contentful_paint": "0.2 s",
-        "largest_contentful_paint": "0.2 s",
+        "first_contentful_paint": "0.3 s",
+        "largest_contentful_paint": "0.3 s",
         "total_blocking_time": "0 ms",
-        "cumulative_layout_shift": "0.002",
+        "cumulative_layout_shift": "0",
         "speed_index": "0.3 s"
       }
     }

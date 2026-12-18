@@ -12,6 +12,7 @@ import {
   Label,
   Select,
   Textarea,
+  buttonVariants,
   cn,
 } from '@regina/ui';
 import { PURCHASE_INTENTS, PURCHASE_INTENT_LABELS } from '@regina/validation/client';
@@ -21,6 +22,7 @@ import { Link } from 'react-router-dom';
 import { useCatalogue } from '../context/CatalogueContext';
 import { captureUtmFromUrl, trackEvent } from '../lib/analytics';
 import { ApiError, submitWaitlist } from '../lib/api';
+import { BRAND_NAME } from '../lib/brand';
 
 const CURRENT_PROVIDERS = [
   'AWS',
@@ -242,7 +244,6 @@ export function WaitlistWizard({
         website_url: form.website_url,
       });
 
-      // Confirm ONLY after server persistence succeeds
       setConfirmation({
         deduplicated: response.deduplicated,
         message: response.message,
@@ -284,18 +285,18 @@ export function WaitlistWizard({
 
   if (confirmation) {
     return (
-      <Card className="border-[#10B981]/50 bg-[#0D1A18]">
+      <Card className="border-[#80F1CC]/55 bg-[#112A32]">
         <CardContent className="p-8 text-center">
-          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[#10B981]/15 text-[#10B981]">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[#80F1CC]/15 text-[#80F1CC]">
             <CheckCircle2 className="h-6 w-6" aria-hidden="true" />
           </div>
-          <h3 className="mt-4 text-2xl font-bold text-[#F8FAFC]">
+          <h3 className="mt-4 text-2xl font-bold text-[#F3F9F7]">
             {confirmation.deduplicated ? 'Preferences updated' : 'You are on the early-access list'}
           </h3>
-          <p className="mx-auto mt-2 max-w-lg text-sm leading-relaxed text-[#CBD5E1]">
+          <p className="mx-auto mt-2 max-w-lg text-sm leading-relaxed text-[#BDD1D6]">
             {confirmation.message}
           </p>
-          <p className="mt-4 font-mono text-xs text-[#94A3B8]">
+          <p className="mt-4 font-mono text-xs text-[#8FAAB1]">
             Reference: {confirmation.lead_id.slice(0, 8)} · Privacy Notice {privacyNoticeVersion}
           </p>
           <div className="mt-6 flex flex-wrap justify-center gap-3">
@@ -309,11 +310,8 @@ export function WaitlistWizard({
             >
               Update my responses
             </Button>
-            <Link
-              to="/pricing"
-              className="inline-flex h-11 items-center rounded-xl border border-[#364466] px-5 text-sm font-semibold text-[#F8FAFC] hover:bg-[#111827]"
-            >
-              Explore proposed plans
+            <Link to="/pricing" className={buttonVariants({ variant: 'primary', size: 'md' })}>
+              Compare GBP pricing
             </Link>
           </div>
         </CardContent>
@@ -322,21 +320,23 @@ export function WaitlistWizard({
   }
 
   return (
-    <Card className="border-[#2B3958]">
+    <Card>
       <CardHeader>
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <Badge variant="cyan">Step {step + 1} of 4 · {STEP_LABELS[step]}</Badge>
-          <span className="inline-flex items-center gap-1.5 text-xs text-[#94A3B8]">
-            <Lock className="h-3.5 w-3.5 text-[#10B981]" aria-hidden="true" />
+          <Badge variant="mint">
+            Step {step + 1} of 4 · {STEP_LABELS[step]}
+          </Badge>
+          <span className="inline-flex items-center gap-1.5 text-xs text-[#BDD1D6]">
+            <Lock className="h-3.5 w-3.5 text-[#80F1CC]" aria-hidden="true" />
             No payment required
           </span>
         </div>
         <CardTitle className="mt-2 text-2xl">
-          {compactHeading || 'Join Regina Cloud Early Access'}
+          {compactHeading || `Join ${BRAND_NAME} Early Access`}
         </CardTitle>
         <CardDescription>
           Help us prioritise UK &amp; European hardware, pricing tiers, and regions before launch.
-          All fields are preserved if you step back.
+          All fields are preserved when you step back.
         </CardDescription>
 
         {/* Accessible step indicator */}
@@ -349,17 +349,13 @@ export function WaitlistWizard({
                 <div
                   className={cn(
                     'h-1.5 rounded-full transition-colors motion-reduce:transition-none',
-                    isDone
-                      ? 'bg-[#10B981]'
-                      : isCurrent
-                        ? 'bg-[#22D3EE]'
-                        : 'bg-[#1E293B]',
+                    isDone ? 'bg-[#80F1CC]' : isCurrent ? 'bg-[#80F1CC]/70' : 'bg-[#335058]',
                   )}
                 />
                 <span
                   className={cn(
-                    'block text-xs font-medium',
-                    isCurrent ? 'text-[#22D3EE]' : isDone ? 'text-[#A7F3D0]' : 'text-[#94A3B8]',
+                    'block text-xs font-semibold',
+                    isCurrent ? 'text-[#80F1CC]' : isDone ? 'text-[#F3F9F7]' : 'text-[#8FAAB1]',
                   )}
                 >
                   {idx + 1}. {label}
@@ -371,8 +367,8 @@ export function WaitlistWizard({
       </CardHeader>
 
       <CardContent>
-        <form onSubmit={(e) => void handleSubmit(e)} noValidate className="space-y-5">
-          {/* Anti-spam honeypot hidden from humans & screen readers */}
+        <form onSubmit={(e) => void handleSubmit(e)} noValidate className="space-y-6">
+          {/* Anti-spam honeypot */}
           <div className="hidden" aria-hidden="true">
             <label htmlFor="website_url">Website</label>
             <input
@@ -392,8 +388,8 @@ export function WaitlistWizard({
           {step === 0 && (
             <div className="space-y-4">
               <div>
-                <Label htmlFor="wl-email" className="mb-1.5">
-                  Work or developer email <span className="text-[#22D3EE]">*</span>
+                <Label htmlFor="wl-email" className="mb-2">
+                  Work or developer email <span className="text-[#80F1CC]">*</span>
                 </Label>
                 <Input
                   id="wl-email"
@@ -408,7 +404,7 @@ export function WaitlistWizard({
                   onChange={(e) => updateField('email', e.target.value)}
                 />
                 {fieldErrors.email && (
-                  <p id="wl-email-error" role="alert" className="mt-1.5 text-xs text-[#FCA5A5]">
+                  <p id="wl-email-error" role="alert" className="mt-1.5 text-xs text-[#FECACA]">
                     {fieldErrors.email}
                   </p>
                 )}
@@ -416,8 +412,8 @@ export function WaitlistWizard({
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
-                  <Label htmlFor="wl-name" className="mb-1.5">
-                    Name <span className="text-xs text-[#94A3B8]">(optional)</span>
+                  <Label htmlFor="wl-name" className="mb-2">
+                    Name <span className="text-xs font-normal text-[#BDD1D6]">(optional)</span>
                   </Label>
                   <Input
                     id="wl-name"
@@ -430,8 +426,9 @@ export function WaitlistWizard({
                   />
                 </div>
                 <div>
-                  <Label htmlFor="wl-company" className="mb-1.5">
-                    Company or team <span className="text-xs text-[#94A3B8]">(optional)</span>
+                  <Label htmlFor="wl-company" className="mb-2">
+                    Company or team{' '}
+                    <span className="text-xs font-normal text-[#BDD1D6]">(optional)</span>
                   </Label>
                   <Input
                     id="wl-company"
@@ -446,8 +443,8 @@ export function WaitlistWizard({
               </div>
 
               {/* Privacy notice acknowledgement */}
-              <div className="space-y-3 rounded-xl border border-[#243049] bg-[#0B1220] p-4">
-                <label className="flex cursor-pointer items-start gap-3 text-sm text-[#E2E8F0]">
+              <div className="space-y-4 rounded-[12px] border border-[#335058] bg-[#07191F] p-4">
+                <label className="flex cursor-pointer items-start gap-3 text-sm text-[#F3F9F7]">
                   <input
                     id="wl-privacy"
                     type="checkbox"
@@ -455,30 +452,30 @@ export function WaitlistWizard({
                     aria-invalid={Boolean(fieldErrors.privacy_consent)}
                     aria-describedby={fieldErrors.privacy_consent ? 'wl-privacy-error' : undefined}
                     onChange={(e) => updateField('privacy_consent', e.target.checked)}
-                    className="mt-1 h-4 w-4 rounded border-[#33415E] accent-[#6366F1]"
+                    className="mt-1 h-5 w-5 shrink-0 rounded border-[#42606A] accent-[#80F1CC]"
                   />
                   <span>
                     I acknowledge the{' '}
-                    <Link to="/privacy" className="text-[#22D3EE] underline hover:text-[#67E8F9]">
+                    <Link to="/privacy" className="text-[#80F1CC] underline hover:text-[#F3F9F7]">
                       Privacy Notice ({privacyNoticeVersion})
                     </Link>{' '}
-                    and ask Regina Cloud to record my early-access request so you can notify me
-                    when proposed plans become available. <span className="text-[#22D3EE]">*</span>
+                    and ask {BRAND_NAME} to record my early-access request so you can notify me when
+                    proposed plans become available. <span className="text-[#80F1CC]">*</span>
                   </span>
                 </label>
                 {fieldErrors.privacy_consent && (
-                  <p id="wl-privacy-error" role="alert" className="text-xs text-[#FCA5A5]">
+                  <p id="wl-privacy-error" role="alert" className="text-xs text-[#FECACA]">
                     {fieldErrors.privacy_consent}
                   </p>
                 )}
 
-                <label className="flex cursor-pointer items-start gap-3 border-t border-[#1E293B] pt-3 text-sm text-[#CBD5E1]">
+                <label className="flex cursor-pointer items-start gap-3 border-t border-[#335058] pt-3 text-sm text-[#BDD1D6]">
                   <input
                     id="wl-marketing"
                     type="checkbox"
                     checked={form.marketing_consent}
                     onChange={(e) => updateField('marketing_consent', e.target.checked)}
-                    className="mt-1 h-4 w-4 rounded border-[#33415E] accent-[#6366F1]"
+                    className="mt-1 h-5 w-5 shrink-0 rounded border-[#42606A] accent-[#80F1CC]"
                   />
                   <span>
                     Optional: send me occasional product updates and user-research interview
@@ -489,15 +486,15 @@ export function WaitlistWizard({
             </div>
           )}
 
-          {/* STEP 2: Needs (all optional, skippable) */}
+          {/* STEP 2: Needs */}
           {step === 1 && (
             <div className="space-y-4">
-              <div className="flex items-center justify-between gap-2 rounded-xl border border-[#1E293B] bg-[#0B1220] px-4 py-2.5 text-xs text-[#CBD5E1]">
-                <span>All fields in this step are optional—share what helps us tailor our launch.</span>
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-[#335058] bg-[#07191F] px-4 py-3 text-xs text-[#BDD1D6]">
+                <span>All fields in this step are optional—share what helps us plan capacity.</span>
                 <button
                   type="button"
                   onClick={() => setStep(2)}
-                  className="shrink-0 font-semibold text-[#22D3EE] hover:underline"
+                  className="min-h-10 shrink-0 font-semibold text-[#80F1CC] hover:underline"
                 >
                   Skip step →
                 </button>
@@ -505,7 +502,7 @@ export function WaitlistWizard({
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
-                  <Label htmlFor="wl-product" className="mb-1.5">
+                  <Label htmlFor="wl-product" className="mb-2">
                     Primary product of interest
                   </Label>
                   <Select
@@ -526,7 +523,7 @@ export function WaitlistWizard({
                 </div>
 
                 <div>
-                  <Label htmlFor="wl-plan" className="mb-1.5">
+                  <Label htmlFor="wl-plan" className="mb-2">
                     Proposed plan
                   </Label>
                   <Select
@@ -546,7 +543,7 @@ export function WaitlistWizard({
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
-                  <Label htmlFor="wl-provider" className="mb-1.5">
+                  <Label htmlFor="wl-provider" className="mb-2">
                     Current hosting provider
                   </Label>
                   <Select
@@ -564,7 +561,7 @@ export function WaitlistWizard({
                 </div>
 
                 <div>
-                  <Label htmlFor="wl-spend" className="mb-1.5">
+                  <Label htmlFor="wl-spend" className="mb-2">
                     Current monthly cloud spend (£ GBP)
                   </Label>
                   <Input
@@ -580,7 +577,7 @@ export function WaitlistWizard({
               </div>
 
               <div>
-                <Label htmlFor="wl-region" className="mb-1.5">
+                <Label htmlFor="wl-region" className="mb-2">
                   Preferred region
                 </Label>
                 <Select
@@ -597,18 +594,18 @@ export function WaitlistWizard({
               </div>
 
               <div>
-                <Label htmlFor="wl-resources" className="mb-1.5">
+                <Label htmlFor="wl-resources" className="mb-2">
                   Target resources or workload notes
                 </Label>
                 <Input
                   id="wl-resources"
                   type="text"
-                  placeholder="e.g. 4 vCPU, 8 GB RAM, 100 GB NVMe, Docker + PostgreSQL"
+                  placeholder="e.g. 4 vCPU, 8 GB RAM, 80 GB SSD, Docker + PostgreSQL"
                   value={form.desired_resources}
                   onChange={(e) => updateField('desired_resources', e.target.value)}
                 />
                 {resolvedConfigId && (
-                  <p className="mt-1.5 text-xs text-[#6EE7B7]">
+                  <p className="mt-1.5 text-xs text-[#80F1CC]">
                     Linked to your saved configurator estimate ({resolvedConfigId.slice(0, 8)}).
                   </p>
                 )}
@@ -619,11 +616,11 @@ export function WaitlistWizard({
           {/* STEP 3: Purchase Intent */}
           {step === 2 && (
             <fieldset className="space-y-3">
-              <legend className="text-base font-semibold text-[#F8FAFC]">
+              <legend className="text-base font-semibold text-[#F3F9F7]">
                 When would you be ready to purchase this service?{' '}
-                <span className="text-[#22D3EE]">*</span>
+                <span className="text-[#80F1CC]">*</span>
               </legend>
-              <p className="text-xs text-[#94A3B8]">
+              <p className="text-xs text-[#BDD1D6]">
                 This helps us distinguish immediate launch demand from longer-term research.
               </p>
 
@@ -634,10 +631,10 @@ export function WaitlistWizard({
                     <label
                       key={intent}
                       className={cn(
-                        'flex cursor-pointer items-center gap-3 rounded-xl border p-4 text-sm font-medium transition-colors motion-reduce:transition-none',
+                        'flex min-h-12 cursor-pointer items-center gap-3 rounded-[10px] border p-4 text-sm font-semibold transition-colors motion-reduce:transition-none',
                         selected
-                          ? 'border-[#22D3EE] bg-[#22D3EE]/10 text-[#F8FAFC]'
-                          : 'border-[#33415E] bg-[#0B1220] text-[#CBD5E1] hover:border-[#6366F1]',
+                          ? 'border-[#80F1CC] bg-[#80F1CC]/12 text-[#F3F9F7]'
+                          : 'border-[#42606A] bg-[#07191F] text-[#BDD1D6] hover:border-[#71949C]',
                       )}
                     >
                       <input
@@ -646,7 +643,7 @@ export function WaitlistWizard({
                         value={intent}
                         checked={selected}
                         onChange={() => updateField('purchase_intent', intent)}
-                        className="h-4 w-4 accent-[#22D3EE]"
+                        className="h-5 w-5 accent-[#80F1CC]"
                       />
                       <span>{PURCHASE_INTENT_LABELS[intent]}</span>
                     </label>
@@ -655,7 +652,7 @@ export function WaitlistWizard({
               </div>
 
               {fieldErrors.purchase_intent && (
-                <p role="alert" className="text-xs text-[#FCA5A5]">
+                <p role="alert" className="text-xs text-[#FECACA]">
                   {fieldErrors.purchase_intent}
                 </p>
               )}
@@ -666,12 +663,12 @@ export function WaitlistWizard({
           {step === 3 && (
             <div className="space-y-4">
               <div>
-                <Label htmlFor="wl-feedback" className="mb-1.5 text-base font-semibold">
+                <Label htmlFor="wl-feedback" className="mb-2 text-base font-semibold">
                   What is your biggest frustration with your current hosting provider?
                 </Label>
-                <p className="mb-2 text-xs text-[#94A3B8]">
-                  Optional—examples include unpredictable egress charges, USD currency swings,
-                  slow CI runners, or complex IAM tooling.
+                <p className="mb-2 text-xs text-[#BDD1D6]">
+                  Optional—examples include unpredictable egress charges, USD currency swings, slow
+                  CI runners, or complex IAM tooling.
                 </p>
                 <Textarea
                   id="wl-feedback"
@@ -681,9 +678,9 @@ export function WaitlistWizard({
                 />
               </div>
 
-              <div className="rounded-xl border border-[#243049] bg-[#0B1220] p-4 text-xs text-[#CBD5E1]">
-                <div className="font-semibold text-[#F8FAFC]">Review before submitting</div>
-                <div className="mt-2 grid grid-cols-1 gap-1 sm:grid-cols-2">
+              <div className="rounded-[12px] border border-[#335058] bg-[#07191F] p-4 text-xs text-[#BDD1D6]">
+                <div className="font-semibold text-[#F3F9F7]">Review before submitting</div>
+                <div className="mt-2 grid grid-cols-1 gap-1.5 sm:grid-cols-2">
                   <div>Email: {form.email}</div>
                   <div>
                     Intent:{' '}
@@ -699,14 +696,14 @@ export function WaitlistWizard({
           )}
 
           {/* Navigation Buttons */}
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#1E293B] pt-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#335058] pt-4">
             {step > 0 ? (
               <Button type="button" variant="secondary" onClick={handleBack}>
                 <ArrowLeft className="h-4 w-4" aria-hidden="true" />
                 Back
               </Button>
             ) : (
-              <span className="text-xs text-[#94A3B8]">Deduplicated automatically by email</span>
+              <span className="text-xs text-[#BDD1D6]">Deduplicated automatically by email</span>
             )}
 
             {step < 3 ? (

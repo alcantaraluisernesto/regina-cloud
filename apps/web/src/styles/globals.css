@@ -1,26 +1,86 @@
 @import "tailwindcss";
 @source "../../../packages/ui/src";
 @import "@fontsource/inter/latin-400.css";
-@import "@fontsource/inter/latin-500.css";
 @import "@fontsource/inter/latin-600.css";
 @import "@fontsource/inter/latin-700.css";
 
 @theme {
   --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --color-bg: #080C14;
-  --color-surface: #111827;
-  --color-primary: #6366F1;
-  --color-secondary: #22D3EE;
-  --color-success: #10B981;
-  --color-ink: #F8FAFC;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* Deployfin semantic tokens */
+  --color-bg: #07191F;
+  --color-surface: #112A32;
+  --color-surface-raised: #173640;
+  --color-surface-prompt: #213D47;
+  --color-border: #335058;
+  --color-border-strong: #42606A;
+  --color-border-control: #71949C;
+  --color-accent: #80F1CC;
+  --color-accent-hover: #9BF5D8;
+  --color-ink: #F3F9F7;
+  --color-muted: #BDD1D6;
+  --color-warn: #FFCD88;
+  --color-focus: #E49620;
+  --color-petrol: #11645F;
+
+  /* Backwards-compatible semantic aliases */
+  --color-primary: #80F1CC;
+  --color-secondary: #80F1CC;
+  --color-success: #80F1CC;
+
+  /* Radii tokens */
+  --radius-control: 10px;
+  --radius-panel: 18px;
+}
+
+:root {
+  color-scheme: dark;
+  --df-bg: #07191F;
+  --df-surface: #112A32;
+  --df-surface-raised: #173640;
+  --df-surface-prompt: #213D47;
+  --df-border: #335058;
+  --df-border-strong: #42606A;
+  --df-border-control: #71949C;
+  --df-accent: #80F1CC;
+  --df-ink: #F3F9F7;
+  --df-muted: #BDD1D6;
+  --df-warn: #FFCD88;
+  --df-focus: #E49620;
+  --df-ease-panel: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 @layer base {
   html {
-    background-color: #080C14;
-    color: #F8FAFC;
+    background-color: var(--df-bg);
+    color: var(--df-ink);
     font-family: var(--font-sans);
+    font-size: 16px;
+    line-height: 1.55;
     scroll-behavior: smooth;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100dvh;
+    background-color: var(--df-bg);
+    color: var(--df-ink);
+    overflow-x: clip;
+  }
+
+  h1,
+  h2,
+  h3 {
+    color: var(--df-ink);
+    letter-spacing: -0.04em;
+  }
+
+  /* High-visibility keyboard focus ring (WCAG 2.2) */
+  :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+    outline: 3px solid var(--df-focus);
+    outline-offset: 4px;
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -30,43 +90,219 @@
     *,
     *::before,
     *::after {
-      animation-duration: 0.01ms !important;
-      animation-iteration-count: 1 !important;
-      transition-duration: 0.01ms !important;
+      animation: none !important;
+      transition: none !important;
+      transform: none !important;
     }
   }
+}
+
+/* Responsive layout container aligned with Section 03 breakpoints:
+   320–599px: 16px margin | 600–899px: 24px | 900–1199px: 32px | >=1200px: max 1200px */
+.df-container {
+  width: 100%;
+  max-width: 1200px;
+  margin-inline: auto;
+  padding-inline: 16px;
+}
+
+@media (min-width: 600px) {
+  .df-container {
+    padding-inline: 24px;
+  }
+}
+
+@media (min-width: 900px) {
+  .df-container {
+    padding-inline: 32px;
+  }
+}
+
+/* Readable measure (~65 chars per line) */
+.df-measure {
+  max-width: 65ch;
+}
+
+/* Fluid typographic scale (ratio 1.25 from 16px) */
+.df-display {
+  font-size: clamp(2.125rem, 5vw, 4rem);
+  line-height: 1.05;
+  letter-spacing: -0.05em;
+  font-weight: 700;
+}
+
+.df-h2 {
+  font-size: clamp(1.75rem, 3.6vw, 2.75rem);
+  line-height: 1.08;
+  letter-spacing: -0.045em;
+  font-weight: 700;
+}
+
+.df-h3 {
+  font-size: 1.25rem;
+  line-height: 1.3;
+  letter-spacing: -0.025em;
+  font-weight: 600;
+}
+
+.df-tag {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.5;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+
+.df-tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Container-query hero demo (stacks cleanly below 760px internal width) */
+.df-hero-shell {
+  container-type: inline-size;
+}
+
+.df-hero-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(24px, 4.5%, 48px);
+}
+
+.df-hero-title {
+  font-size: clamp(2.125rem, 4.55cqw, 3.65rem);
+  line-height: 1.05;
+  letter-spacing: -0.05em;
+  font-weight: 700;
+}
+
+@container (max-width: 760px) {
+  .df-hero-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+  }
+
+  .df-hero-title {
+    font-size: clamp(2.125rem, 8cqw, 3.25rem);
+  }
+}
+
+/* Section 05 motion: subtle pointer-only hover lift (160ms) & active press (90ms) */
+.df-control {
+  transition: transform 160ms ease, background-color 160ms ease, border-color 160ms ease, color 160ms ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .df-control:not(:disabled):hover {
+    transform: translateY(-2px);
+  }
+}
+
+.df-control:not(:disabled):active {
+  transition-duration: 90ms;
+  transform: scale(0.98);
+}
+
+/* Proposal row staggered rise (320ms, 60ms delay per row) */
+@keyframes df-rise-a {
+  from {
+    transform: translateY(8px);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+@keyframes df-rise-b {
+  from {
+    transform: translateY(8px);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+.df-play-a .df-row {
+  animation: df-rise-a 320ms ease-out backwards;
+  animation-delay: calc(var(--i, 0) * 60ms);
+}
+
+.df-play-b .df-row {
+  animation: df-rise-b 320ms ease-out backwards;
+  animation-delay: calc(var(--i, 0) * 60ms);
+}
+
+/* Dialog / Drawer motion: 220ms open with cubic-bezier(.2,.8,.2,1) */
+@keyframes df-panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes df-drawer-in {
+  from {
+    opacity: 0;
+    transform: translateX(-16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.df-panel-enter {
+  animation: df-panel-in 220ms var(--df-ease-panel) both;
+}
+
+.df-drawer-enter {
+  animation: df-drawer-in 220ms var(--df-ease-panel) both;
+}
+
+/* Safe-area bottom padding helper for mobile chat / sticky bars */
+.df-safe-bottom {
+  padding-bottom: max(1rem, env(safe-area-inset-bottom));
 }
 
 /* Custom range slider styling for the GBP resource configurator */
 input[type="range"].regina-slider {
   -webkit-appearance: none;
   appearance: none;
-  height: 6px;
+  height: 8px;
   border-radius: 9999px;
-  background: #1E293B;
+  background: #213D47;
 }
 
 input[type="range"].regina-slider::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
-  height: 18px;
-  width: 18px;
+  height: 24px;
+  width: 24px;
   border-radius: 9999px;
-  background: #22D3EE;
-  border: 2px solid #080C14;
+  background: #80F1CC;
+  border: 2px solid #07191F;
   cursor: pointer;
 }
 
 input[type="range"].regina-slider::-moz-range-thumb {
-  height: 18px;
-  width: 18px;
+  height: 24px;
+  width: 24px;
   border-radius: 9999px;
-  background: #22D3EE;
-  border: 2px solid #080C14;
+  background: #80F1CC;
+  border: 2px solid #07191F;
   cursor: pointer;
 }
 
 input[type="range"].regina-slider:focus-visible {
-  outline: 2px solid #22D3EE;
+  outline: 3px solid #E49620;
   outline-offset: 4px;
 }

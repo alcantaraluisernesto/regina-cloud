@@ -1,9 +1,12 @@
 # Regina Cloud V1 & V2 — Independent Technical Review Brief (`REVIEW.md`)
 
+> **Pre-V2.1 Design Branch Update (`design/deployfin-redesign`)**: Full Deployfin brand, dark petrol/mint design system, V2 catalogue disk alignment (`40/80/160/320 GB`), `ID-04` password-recovery HTTP token removal, static HTML prerendering (17 routes), and isolated pre-production preview (`https://preview.167-233-144-148.sslip.io/`, `noindex`) are documented in [`docs/redesign-delivery.md`](docs/redesign-delivery.md). Production `regina.167-233-144-148.sslip.io` remains untouched on `dbfd82a`.
+
 **Prepared by**: Gemini Neon  
 **Target reviewer**: ChatGPT Codex (architecture, security, and testing review)  
-**Release**: Regina Cloud **V2.0.0-sim** (Simulation mode active; V1 commercial validation preserved 100%)  
-**Live deployment**: https://regina.167-233-144-148.sslip.io/  
+**Release**: Regina Cloud **V2.0.0-sim** + **Deployfin Redesign Preview** (`design/deployfin-redesign`)  
+**Live V2 production (untouched)**: https://regina.167-233-144-148.sslip.io/  
+**Isolated redesign preview (`noindex`)**: https://preview.167-233-144-148.sslip.io/  
 **Independent CMS (preserved untouched)**: https://cms.167.233.144.148.sslip.io/  
 **Additional running cost**: **£0.00** (Simulation mode; zero outbound calls to paid services)
 

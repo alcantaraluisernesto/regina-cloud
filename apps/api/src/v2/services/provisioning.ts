@@ -376,10 +376,12 @@ export async function processProvisioningOrder(
     [String(job.id)],
   );
 
+  const publicBrand = process.env.PUBLIC_BRAND_NAME?.trim() || 'Deployfin';
+  const simPrefix = providerServer.is_simulated ? '[Simulation only] ' : '';
   await ctx.captureEmail({
     to: String(order.user_email),
-    subject: `Your Regina Cloud server is ready (${correlationId})`,
-    body: `Server ${String(order.server_name)} is active in ${breakdown.location}. Connect via: ssh regina@${providerServer.ip_address} (Host fingerprint: ${providerServer.ssh_host_fingerprint}). No private credentials are attached.`,
+    subject: `${simPrefix}Your ${publicBrand} server is ready (${correlationId})`,
+    body: `${simPrefix}Server ${String(order.server_name)} is active in ${breakdown.location}. Connect via: ssh regina@${providerServer.ip_address} (Host fingerprint: ${providerServer.ssh_host_fingerprint}). No private credentials are attached.${providerServer.is_simulated ? ' No live infrastructure was created and no real payment was charged.' : ''}`,
     metadata: {
       correlation_id: correlationId,
       server_id: persistedServerId,

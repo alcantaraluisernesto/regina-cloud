@@ -13,62 +13,128 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
+  EmptyState,
   Input,
   Label,
   Select,
+  SkeletonBlock,
   Switch,
+  buttonVariants,
 } from '@regina/ui';
-import { AlertTriangle, CheckCircle2, KeyRound, RefreshCw, ShieldAlert } from 'lucide-react';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Clock,
+  KeyRound,
+  Play,
+  RefreshCw,
+  ShieldAlert,
+  ShieldCheck,
+  XCircle,
+} from 'lucide-react';
 import * as React from 'react';
 import { Link } from 'react-router-dom';
 import { ApiError } from '../lib/api';
+import { getRouteMeta } from '../lib/brand';
 import { useDocumentMeta } from '../lib/seo';
 import { v2Api } from '../lib/v2-api';
 
-const PROVIDERS: { key: IntegrationProvider; label: string; fields: string[]; note: string }[] = [
+type ProviderGroup = 'Infrastructure' | 'Billing' | 'AI Models' | 'Notifications & Deploy';
+
+interface ProviderSpec {
+  key: IntegrationProvider;
+  group: ProviderGroup;
+  label: string;
+  fields: string[];
+  note: string;
+}
+
+const PROVIDERS: ProviderSpec[] = [
   {
     key: 'hetzner',
+    group: 'Infrastructure',
     label: 'Hetzner Cloud',
     fields: ['token'],
-    note: 'Client-only project token. Keep Regina platform & SceneRush outside this project.',
+    note: 'Client-only project token. Keep platform host infrastructure outside this project.',
+  },
+  {
+    key: 'cloudflare_dns',
+    group: 'Infrastructure',
+    label: 'Cloudflare DNS',
+    fields: ['api_token'],
+    note: 'Zone-scoped token limited to the configured DNS zone.',
   },
   {
     key: 'stripe',
+    group: 'Billing',
     label: 'Stripe Billing',
     fields: ['publishable_key', 'secret_key', 'webhook_secret'],
     note: 'Scoped per environment. Production mode rejects sk_test_/pk_test_ keys.',
   },
   {
     key: 'openai',
+    group: 'AI Models',
     label: 'OpenAI',
     fields: ['api_key'],
-    note: 'Primary or secondary AI proposal provider with budget caps.',
+    note: 'Primary or secondary AI proposal provider with atomic budget caps.',
   },
   {
     key: 'deepseek',
+    group: 'AI Models',
     label: 'DeepSeek',
     fields: ['api_key'],
-    note: 'Alternative AI proposal provider using the exact same normalized schema.',
-  },
-  {
-    key: 'cloudflare_dns',
-    label: 'Cloudflare DNS',
-    fields: ['api_token'],
-    note: 'Zone-scoped token limited to the configured DNS zone.',
+    note: 'Alternative AI proposal provider using the identical normalized schema.',
   },
   {
     key: 'email',
+    group: 'Notifications & Deploy',
     label: 'SMTP / Resend Email',
     fields: ['api_key'],
-    note: 'Sender validation required before enabling live user registration.',
+    note: 'Sender validation required before enabling live external registration.',
   },
   {
     key: 'github',
+    group: 'Notifications & Deploy',
     label: 'GitHub App (Post-Pilot P1)',
     fields: ['app_id', 'private_key', 'webhook_secret'],
     note: 'Repository-scoped access enabled after pilot.',
   },
 ];
+
+const PROVIDER_GROUPS: ProviderGroup[] = [
+  'Infrastructure',
+  'Billing',
+  'AI Models',
+  'Notifications & Deploy',
+];
+
+function StatusPill({ status }: { status: string }) {
+  if (status === 'active') {
+    return (
+      <Badge variant="mint">
+        <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+        Active
+      </Badge>
+    );
+  }
+  if (status === 'failed') {
+    return (
+      <Badge variant="danger">
+        <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
+        Failed
+      </Badge>
+    );
+  }
+  if (status === 'pending_test') {
+    return (
+      <Badge variant="warn">
+        <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+        Pending test
+      </Badge>
+    );
+  }
+  return <Badge variant="neutral">{status}</Badge>;
+}
 
 export function AdminIntegrationsPage() {
   const [runtime, setRuntime] = React.useState<V2PlatformRuntimeConfig | null>(null);
@@ -82,10 +148,13 @@ export function AdminIntegrationsPage() {
   const [notice, setNotice] = React.useState<string | null>(null);
   const [loading, setLoading] = React.useState(true);
 
-  useDocumentMeta(
-    'Admin Integrations & Kill Switch · Regina Cloud V2',
-    'Write-only envelope-encrypted provider secrets, read-only connection checks, safe rotation, and runtime controls.',
-  );
+  const meta = getRouteMeta('/admin/integrations');
+  useDocumentMeta({
+    title: meta.title,
+    description: meta.description,
+    canonicalPath: '/admin/integrations',
+    noindex: true,
+  });
 
   const loadData = React.useCallback(async () => {
     setError(null);
@@ -125,14 +194,18 @@ export function AdminIntegrationsPage() {
           alias: alias || `${selectedProvider}-${selectedEnv}-rotated`,
           secrets: secretValues,
         });
-        setNotice(`Safe rotation complete (active v${res.active_version}): ${res.summary}`);
+        setNotice(
+          `${selectedEnv === 'simulation' ? '[Simulated check only] ' : ''}Safe rotation complete (active v${res.active_version}): ${res.summary}`,
+        );
       } else {
         await v2Api.adminSaveIntegration(selectedProvider, {
           environment: selectedEnv,
           alias: alias || `${selectedProvider}-${selectedEnv}`,
           secrets: secretValues,
         });
-        setNotice('Write-only secret encrypted with per-version DEK. Run Read-Only Test to activate.');
+        setNotice(
+          'Step 1 complete: write-only secret saved as pending version. Next, run Read-Only Test before activating.',
+        );
       }
       setSecretValues({});
       setAlias('');
@@ -143,42 +216,60 @@ export function AdminIntegrationsPage() {
   };
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
+    <div className="df-container py-12">
       <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <Badge variant="indigo">Platform Administration · 2FA Enforced</Badge>
-          <h1 className="mt-3 text-3xl font-bold tracking-tight text-[#F8FAFC]">
-            Integrations, Envelope Vault &amp; Operational Controls
-          </h1>
-          <p className="mt-1 text-sm text-[#94A3B8]">
-            Secrets are strictly write-only and encrypted with AES-256-GCM per-version DEKs wrapped
-            by external KMS.
+        <div className="space-y-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge variant="mint">
+              <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+              Platform Admin · 2FA Enforced
+            </Badge>
+            {runtime?.mode === 'simulation' && (
+              <Badge variant="warn">Simulation checks only — not live validation</Badge>
+            )}
+          </div>
+          <h1 className="df-h2 text-[#F3F9F7]">Integrations &amp; Runtime Controls</h1>
+          <p className="df-measure text-sm text-[#BDD1D6]">
+            Secrets are strictly write-only and encrypted with per-version AES-256-GCM DEKs. Save,
+            read-only Test, and Activation are separated deliberately.
           </p>
         </div>
-        <div className="flex gap-2">
-          <Link
-            to="/admin"
-            className="inline-flex h-10 items-center rounded-xl border border-[#33415E] px-4 text-xs font-semibold text-[#CBD5E1] hover:bg-[#111827]"
-          >
+
+        <div className="flex flex-wrap gap-2">
+          <Link to="/admin" className={buttonVariants({ variant: 'outline', size: 'sm' })}>
             V1 Validation Insights
           </Link>
           <Button type="button" variant="secondary" size="sm" onClick={() => void loadData()}>
-            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+            <RefreshCw className="h-4 w-4" aria-hidden="true" />
             Refresh
           </Button>
         </div>
       </div>
 
-      {error && <Alert variant="error" className="mb-6">{error}</Alert>}
+      {error && (
+        <Alert variant="error" className="mb-6 flex flex-wrap items-center justify-between gap-3">
+          <span>{error}</span>
+          <Button type="button" variant="secondary" size="sm" onClick={() => void loadData()}>
+            Retry
+          </Button>
+        </Alert>
+      )}
       {notice && <Alert variant="success" className="mb-6">{notice}</Alert>}
+
+      {loading && (
+        <div className="space-y-4" aria-busy="true" aria-label="Loading admin controls">
+          <SkeletonBlock className="h-40 w-full" />
+          <SkeletonBlock className="h-72 w-full" />
+        </div>
+      )}
 
       {!loading && runtime && (
         <div className="space-y-8">
           {/* Runtime Mode & Kill Switch */}
-          <Card className="border-[#364466]">
+          <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
-                <ShieldAlert className="h-5 w-5 text-[#22D3EE]" aria-hidden="true" />
+                <ShieldAlert className="h-5 w-5 text-[#80F1CC]" aria-hidden="true" />
                 Environment Mode, Quotas &amp; Emergency Kill Switch
               </CardTitle>
               <CardDescription>
@@ -186,9 +277,11 @@ export function AdminIntegrationsPage() {
                 live-mode Stripe and Hetzner integrations.
               </CardDescription>
             </CardHeader>
-            <CardContent className="grid grid-cols-1 gap-6 md:grid-cols-3">
+            <CardContent className="grid grid-cols-1 gap-6 min-[900px]:grid-cols-3">
               <div>
-                <Label htmlFor="rt-mode" className="mb-1.5">Active Mode</Label>
+                <Label htmlFor="rt-mode" className="mb-2">
+                  Active Mode
+                </Label>
                 <Select
                   id="rt-mode"
                   value={runtime.mode}
@@ -211,18 +304,19 @@ export function AdminIntegrationsPage() {
                 </Select>
               </div>
 
-              <div className="flex items-center justify-between rounded-xl border border-[#F87171]/40 bg-[#7F1D1D]/20 px-4 py-3">
+              <div className="flex items-center justify-between gap-4 rounded-[12px] border border-[#F87171]/55 bg-[#451A22] px-4 py-3">
                 <div>
                   <div className="flex items-center gap-1.5 text-sm font-semibold text-[#FECACA]">
-                    <AlertTriangle className="h-4 w-4" aria-hidden="true" />
+                    <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
                     Emergency Kill Switch
                   </div>
-                  <div className="text-xs text-[#FCA5A5]">
+                  <div className="mt-0.5 text-xs text-[#FECACA]/85">
                     Blocks new orders &amp; provisioning; keeps support &amp; refunds active.
                   </div>
                 </div>
                 <Switch
                   checked={runtime.kill_switch}
+                  aria-label="Toggle emergency kill switch"
                   onCheckedChange={async (next) => {
                     const res = await v2Api.adminUpdateRuntime({ kill_switch: next });
                     setRuntime(res.runtime);
@@ -238,10 +332,10 @@ export function AdminIntegrationsPage() {
                   size="sm"
                   onClick={async () => {
                     const r = await v2Api.adminSyncCatalog();
-                    setNotice(`Synchronised ${r.synced_count} catalog plans.`);
+                    setNotice(`Synchronised ${r.synced_count} V2 catalogue plans.`);
                   }}
                 >
-                  Sync Catalog
+                  Sync Catalogue
                 </Button>
                 <Button
                   type="button"
@@ -271,20 +365,31 @@ export function AdminIntegrationsPage() {
             </CardContent>
           </Card>
 
-          {/* Write-Only Secret Manager */}
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-            <Card className="lg:col-span-5">
+          {/* Write-Only Credential Vault + Grouped Provider Status */}
+          <div className="grid grid-cols-1 gap-6 min-[1200px]:grid-cols-12">
+            {/* Step 1: Write-Only Save */}
+            <Card className="min-[1200px]:col-span-5">
               <CardHeader>
+                <p className="df-tag text-[#80F1CC]">Step 1 / Save (Write-Only)</p>
                 <CardTitle className="flex items-center gap-2">
-                  <KeyRound className="h-5 w-5 text-[#22D3EE]" aria-hidden="true" />
-                  Save or Rotate Credential (Write-Only)
+                  <KeyRound className="h-5 w-5 text-[#80F1CC]" aria-hidden="true" />
+                  Store or Rotate Secret
                 </CardTitle>
                 <CardDescription>{currentProviderMeta.note}</CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
-                <div className="grid grid-cols-2 gap-3">
+                {selectedEnv === 'simulation' && (
+                  <Alert variant="warn" className="text-xs">
+                    Simulation environment runs synthetic read-only checks only—never enter live
+                    production API keys here.
+                  </Alert>
+                )}
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div>
-                    <Label htmlFor="int-env" className="mb-1">Environment</Label>
+                    <Label htmlFor="int-env" className="mb-2">
+                      Environment
+                    </Label>
                     <Select
                       id="int-env"
                       value={selectedEnv}
@@ -296,7 +401,9 @@ export function AdminIntegrationsPage() {
                     </Select>
                   </div>
                   <div>
-                    <Label htmlFor="int-prov" className="mb-1">Provider</Label>
+                    <Label htmlFor="int-prov" className="mb-2">
+                      Provider
+                    </Label>
                     <Select
                       id="int-prov"
                       value={selectedProvider}
@@ -305,20 +412,26 @@ export function AdminIntegrationsPage() {
                         setSecretValues({});
                       }}
                     >
-                      {PROVIDERS.map((p) => (
-                        <option key={p.key} value={p.key}>
-                          {p.label}
-                        </option>
+                      {PROVIDER_GROUPS.map((group) => (
+                        <optgroup key={group} label={group}>
+                          {PROVIDERS.filter((p) => p.group === group).map((p) => (
+                            <option key={p.key} value={p.key}>
+                              {p.label}
+                            </option>
+                          ))}
+                        </optgroup>
                       ))}
                     </Select>
                   </div>
                 </div>
 
                 <div>
-                  <Label htmlFor="int-alias" className="mb-1">Alias (non-secret label)</Label>
+                  <Label htmlFor="int-alias" className="mb-2">
+                    Alias (non-secret label)
+                  </Label>
                   <Input
                     id="int-alias"
-                    placeholder="e.g. Hetzner Pilot Key Dec-2026"
+                    placeholder="e.g. Hetzner Sandbox Dec-2026"
                     value={alias}
                     onChange={(e) => setAlias(e.target.value)}
                   />
@@ -326,8 +439,9 @@ export function AdminIntegrationsPage() {
 
                 {currentProviderMeta.fields.map((field) => (
                   <div key={field}>
-                    <Label htmlFor={`sec-${field}`} className="mb-1">
-                      {field} <span className="text-xs text-[#94A3B8]">(write-only)</span>
+                    <Label htmlFor={`sec-${field}`} className="mb-2">
+                      {field}{' '}
+                      <span className="text-xs font-normal text-[#BDD1D6]">(write-only)</span>
                     </Label>
                     <Input
                       id={`sec-${field}`}
@@ -342,110 +456,169 @@ export function AdminIntegrationsPage() {
                   </div>
                 ))}
 
-                <div className="flex flex-wrap gap-2">
+                <div className="flex flex-wrap gap-3 pt-2">
                   <Button type="button" onClick={() => void handleSave(false)}>
                     Save Pending Version
                   </Button>
                   <Button type="button" variant="secondary" onClick={() => void handleSave(true)}>
-                    Test &amp; Safe Rotate
+                    Safe Rotate
                   </Button>
                 </div>
               </CardContent>
             </Card>
 
-            {/* Stored Integration Versions (Metadata Only — ZERO Secrets!) */}
-            <Card className="lg:col-span-7">
-              <CardHeader>
-                <CardTitle>Stored Credential Versions (Metadata Only)</CardTitle>
-                <CardDescription>
-                  Plaintext secrets are never returned after saving. Test read-only before
-                  activating.
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                {integrations.length === 0 ? (
-                  <p className="text-sm text-[#94A3B8]">
-                    No credentials saved yet (Simulation mode uses local deterministic providers).
-                  </p>
-                ) : (
-                  integrations.map((item) => (
-                    <div
-                      key={item.id}
-                      className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#243049] bg-[#0B1220] p-4"
-                    >
-                      <div>
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-semibold text-[#F8FAFC]">
-                            {item.provider} ({item.environment}) v{item.version}
-                          </span>
-                          <Badge variant={item.status === 'active' ? 'success' : 'neutral'}>
-                            {item.status}
-                          </Badge>
-                          <span className="text-xs text-[#94A3B8]">{item.alias}</span>
+            {/* Step 2 & 3: Grouped Providers with Separate Test vs Activate */}
+            <div className="space-y-5 min-[1200px]:col-span-7">
+              {PROVIDER_GROUPS.map((group) => {
+                const groupProviders = PROVIDERS.filter((p) => p.group === group);
+                const groupItems = integrations.filter((item) =>
+                  groupProviders.some((p) => p.key === item.provider),
+                );
+                return (
+                  <Card key={group}>
+                    <CardHeader>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <p className="df-tag text-[#80F1CC]">{group}</p>
+                          <CardTitle className="mt-1 text-lg">
+                            {groupProviders.map((p) => p.label).join(' · ')}
+                          </CardTitle>
                         </div>
-                        <div className="mt-1 text-xs text-[#CBD5E1]">
-                          {item.last_test_summary || 'Not tested yet'}
-                        </div>
+                        <Badge variant="neutral">{groupItems.length} version(s)</Badge>
                       </div>
-                      <div className="flex gap-2">
-                        <Button
-                          type="button"
-                          variant="secondary"
-                          size="sm"
-                          onClick={async () => {
-                            const r = await v2Api.adminTestIntegration(
-                              item.provider,
-                              item.environment,
-                            );
-                            setNotice(r.summary);
-                            await loadData();
-                          }}
-                        >
-                          <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                          Test
-                        </Button>
-                        {item.status === 'active' && (
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            onClick={async () => {
-                              await v2Api.adminDisableIntegration(item.provider, item.environment);
-                              await loadData();
-                            }}
+                    </CardHeader>
+                    <CardContent className="space-y-3">
+                      {groupItems.length === 0 ? (
+                        <EmptyState
+                          title={`No ${group.toLowerCase()} credentials saved`}
+                          description="Simulation mode uses deterministic local providers until a credential version is saved on the left."
+                        />
+                      ) : (
+                        groupItems.map((item) => (
+                          <div
+                            key={item.id}
+                            className="flex flex-wrap items-center justify-between gap-4 rounded-[12px] border border-[#335058] bg-[#07191F] p-4"
                           >
-                            Disable
-                          </Button>
-                        )}
-                      </div>
-                    </div>
-                  ))
-                )}
-              </CardContent>
-            </Card>
+                            <div className="min-w-0 space-y-1.5">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="font-semibold text-[#F3F9F7]">
+                                  {item.provider} v{item.version}
+                                </span>
+                                <Badge variant="neutral">{item.environment}</Badge>
+                                <StatusPill status={item.status} />
+                              </div>
+                              <div className="text-xs text-[#BDD1D6]">
+                                Alias: <strong className="text-[#F3F9F7]">{item.alias}</strong> ·
+                                Last check:{' '}
+                                {item.last_tested_at
+                                  ? new Date(item.last_tested_at).toLocaleString('en-GB')
+                                  : 'Never tested'}
+                              </div>
+                              <div className="text-xs text-[#8FAAB1]">
+                                {item.last_test_summary || 'Awaiting read-only check'}
+                                {item.environment === 'simulation'
+                                  ? ' (Simulated check only — not live external validation)'
+                                  : ''}
+                              </div>
+                            </div>
+
+                            {/* Strictly separated Test (read-only) vs Activate vs Disable */}
+                            <div className="flex flex-wrap gap-2">
+                              <Button
+                                type="button"
+                                variant="secondary"
+                                size="sm"
+                                onClick={async () => {
+                                  const r = await v2Api.adminTestIntegration(
+                                    item.provider,
+                                    item.environment,
+                                    false,
+                                  );
+                                  setNotice(
+                                    `${item.environment === 'simulation' ? '[Simulated check only — not live validation] ' : ''}${r.summary}`,
+                                  );
+                                  await loadData();
+                                }}
+                              >
+                                <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                                Test (Read-Only)
+                              </Button>
+
+                              {item.status !== 'active' && (
+                                <Button
+                                  type="button"
+                                  variant="primary"
+                                  size="sm"
+                                  onClick={async () => {
+                                    const r = await v2Api.adminTestIntegration(
+                                      item.provider,
+                                      item.environment,
+                                      true,
+                                    );
+                                    setNotice(`Activated (${r.status}): ${r.summary}`);
+                                    await loadData();
+                                  }}
+                                >
+                                  <Play className="h-4 w-4" aria-hidden="true" />
+                                  Activate
+                                </Button>
+                              )}
+
+                              {item.status === 'active' && (
+                                <Button
+                                  type="button"
+                                  variant="danger"
+                                  size="sm"
+                                  onClick={async () => {
+                                    await v2Api.adminDisableIntegration(
+                                      item.provider,
+                                      item.environment,
+                                    );
+                                    setNotice(
+                                      `Disabled ${item.provider} (${item.environment}).`,
+                                    );
+                                    await loadData();
+                                  }}
+                                >
+                                  Disable
+                                </Button>
+                              )}
+                            </div>
+                          </div>
+                        ))
+                      )}
+                    </CardContent>
+                  </Card>
+                );
+              })}
+            </div>
           </div>
 
-          {/* Alerts & Audit Summary */}
+          {/* Alerts & Audit Trail */}
           {overview && (
-            <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+            <div className="grid grid-cols-1 gap-6 min-[900px]:grid-cols-2">
               <Card>
                 <CardHeader>
                   <CardTitle>
-                    Operational Alerts ({Array.isArray(overview.alerts) ? overview.alerts.length : 0})
+                    Operational Alerts (
+                    {Array.isArray(overview.alerts) ? overview.alerts.length : 0})
                   </CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-2 text-xs">
                   {Array.isArray(overview.alerts) && overview.alerts.length > 0 ? (
                     (overview.alerts as Record<string, unknown>[]).slice(0, 10).map((a) => (
-                      <div key={String(a.id)} className="rounded-lg border border-[#33415E] bg-[#0B1220] p-3">
-                        <div className="font-semibold text-[#FCA5A5]">
+                      <div
+                        key={String(a.id)}
+                        className="rounded-[10px] border border-[#F87171]/45 bg-[#451A22]/60 p-3"
+                      >
+                        <div className="font-semibold text-[#FECACA]">
                           [{String(a.severity)}] {String(a.code)}
                         </div>
-                        <div className="mt-1 text-[#CBD5E1]">{String(a.message)}</div>
+                        <div className="mt-1 text-[#F3F9F7]">{String(a.message)}</div>
                       </div>
                     ))
                   ) : (
-                    <p className="text-[#94A3B8]">No open operational alerts.</p>
+                    <p className="text-sm text-[#BDD1D6]">No open operational alerts.</p>
                   )}
                 </CardContent>
               </Card>
@@ -453,15 +626,19 @@ export function AdminIntegrationsPage() {
               <Card>
                 <CardHeader>
                   <CardTitle>
-                    Recent Audit Trail ({Array.isArray(overview.audit_logs) ? overview.audit_logs.length : 0})
+                    Recent Audit Trail (
+                    {Array.isArray(overview.audit_logs) ? overview.audit_logs.length : 0})
                   </CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-2 text-xs">
                   {Array.isArray(overview.audit_logs) &&
                     (overview.audit_logs as Record<string, unknown>[]).slice(0, 10).map((log) => (
-                      <div key={String(log.id)} className="flex justify-between gap-2 rounded-lg border border-[#1E293B] bg-[#0B1220] px-3 py-2">
-                        <span className="font-mono text-[#E2E8F0]">{String(log.action)}</span>
-                        <span className="text-[#22D3EE]">{String(log.outcome)}</span>
+                      <div
+                        key={String(log.id)}
+                        className="flex flex-wrap justify-between gap-2 rounded-[10px] border border-[#335058] bg-[#07191F] px-3 py-2.5"
+                      >
+                        <span className="font-mono text-[#F3F9F7]">{String(log.action)}</span>
+                        <span className="font-semibold text-[#80F1CC]">{String(log.outcome)}</span>
                       </div>
                     ))}
                 </CardContent>

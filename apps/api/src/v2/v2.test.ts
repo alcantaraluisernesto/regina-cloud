@@ -145,13 +145,20 @@ test('WEB-05 & ID-01..ID-08: V1 separation, registration deduplication, email ve
     );
     assert.equal(Number(denials.rows[0].c), 1);
 
-    // ID-04: Password recovery revokes previous session and consumes token
+    // ID-04: Password recovery NEVER leaks token over HTTP, revokes previous session and consumes token
     const recReq = await app.inject({
       method: 'POST',
       url: '/api/v2/auth/recover',
       payload: { email: 'alice@example.co.uk' },
     });
-    const resetTok = recReq.json().simulated_reset_token as string;
+    assert.equal(recReq.statusCode, 200);
+    assert.equal(recReq.json().simulated_reset_token, undefined);
+    const mailRow = await v2.db.query<{ body_text: string }>(
+      `SELECT body_text FROM captured_emails WHERE LOWER(to_email) = 'alice@example.co.uk' AND subject LIKE '%password reset%' ORDER BY created_at DESC LIMIT 1`,
+    );
+    const tokMatch = mailRow.rows[0]?.body_text.match(/Password reset token:\s+([a-f0-9]+)/i);
+    assert.ok(tokMatch?.[1], 'Captured reset email must contain reset token');
+    const resetTok = tokMatch[1];
     const recConf = await app.inject({
       method: 'POST',
       url: '/api/v2/auth/recover/confirm',

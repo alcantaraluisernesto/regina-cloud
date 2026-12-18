@@ -19,7 +19,15 @@ import {
   Switch,
 } from '@regina/ui';
 import { calculateConfigurationEstimate } from '@regina/validation/client';
-import { ArrowRight, CheckCircle2, Cpu, HardDrive, MapPin, ShieldCheck, Sliders } from 'lucide-react';
+import {
+  ArrowRight,
+  CheckCircle2,
+  Cpu,
+  HardDrive,
+  MapPin,
+  ShieldCheck,
+  Sliders,
+} from 'lucide-react';
 import * as React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useCatalogue } from '../context/CatalogueContext';
@@ -89,7 +97,12 @@ export function ResourceConfigurator({
     [cpu, ram, storage, gpu, parsedGpuHours, backup, transferTb, pricingRules],
   );
 
-  const applyPreset = (presetCpu: number, presetRam: number, presetStorage: number, presetTransfer: number) => {
+  const applyPreset = (
+    presetCpu: number,
+    presetRam: number,
+    presetStorage: number,
+    presetTransfer: number,
+  ) => {
     markStarted();
     setCpu(presetCpu);
     setRam(presetRam);
@@ -154,47 +167,35 @@ export function ResourceConfigurator({
   const selectedGpuTier = pricingRules.gpu_options.find((opt) => opt.key === gpu);
 
   return (
-    <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+    <div className="grid grid-cols-1 gap-6 min-[900px]:grid-cols-12">
       {/* Controls */}
-      <Card className="lg:col-span-7">
+      <Card className="min-[900px]:col-span-7">
         <CardHeader>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <Badge variant="cyan">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <Badge variant="mint">
               <Sliders className="h-3.5 w-3.5" aria-hidden="true" />
-              Interactive GBP Estimator
+              V1 Capacity Estimator (GBP)
             </Badge>
-            <div className="flex flex-wrap gap-1.5" role="group" aria-label="Quick VPS presets">
-              <button
-                type="button"
-                onClick={() => applyPreset(2, 4, 50, 2)}
-                className="rounded-lg border border-[#33415E] bg-[#0B1220] px-2.5 py-1 text-xs font-medium text-[#CBD5E1] hover:border-[#22D3EE] hover:text-white"
-              >
-                Starter
-              </button>
-              <button
-                type="button"
-                onClick={() => applyPreset(4, 8, 100, 2)}
-                className="rounded-lg border border-[#33415E] bg-[#0B1220] px-2.5 py-1 text-xs font-medium text-[#CBD5E1] hover:border-[#22D3EE] hover:text-white"
-              >
-                Developer
-              </button>
-              <button
-                type="button"
-                onClick={() => applyPreset(8, 16, 200, 4)}
-                className="rounded-lg border border-[#33415E] bg-[#0B1220] px-2.5 py-1 text-xs font-medium text-[#CBD5E1] hover:border-[#22D3EE] hover:text-white"
-              >
-                Professional
-              </button>
-              <button
-                type="button"
-                onClick={() => applyPreset(16, 32, 400, 8)}
-                className="rounded-lg border border-[#33415E] bg-[#0B1220] px-2.5 py-1 text-xs font-medium text-[#CBD5E1] hover:border-[#22D3EE] hover:text-white"
-              >
-                Business
-              </button>
+            <div className="flex flex-wrap gap-2" role="group" aria-label="Quick presets">
+              {[
+                { label: 'Small', args: [2, 4, 50, 2] as const },
+                { label: 'Medium', args: [4, 8, 100, 2] as const },
+                { label: 'Large', args: [8, 16, 200, 4] as const },
+              ].map((preset) => (
+                <button
+                  key={preset.label}
+                  type="button"
+                  onClick={() =>
+                    applyPreset(preset.args[0], preset.args[1], preset.args[2], preset.args[3])
+                  }
+                  className="min-h-12 rounded-[10px] border border-[#42606A] bg-[#07191F] px-3.5 text-xs font-semibold text-[#BDD1D6] hover:border-[#80F1CC] hover:text-[#F3F9F7]"
+                >
+                  {preset.label}
+                </button>
+              ))}
             </div>
           </div>
-          <CardTitle className="mt-2 text-xl">Customise your proposed compute resources</CardTitle>
+          <CardTitle className="mt-2">Customise your proposed compute resources</CardTitle>
           <CardDescription>
             Adjust vCPU, memory, NVMe storage, GPU, region, operating system, transfer, and backups.
             Estimates are recalculated authoritatively on our server when saved.
@@ -206,10 +207,12 @@ export function ResourceConfigurator({
           <div>
             <div className="mb-2 flex items-center justify-between">
               <Label htmlFor="cfg-cpu" className="inline-flex items-center gap-2">
-                <Cpu className="h-4 w-4 text-[#22D3EE]" aria-hidden="true" />
+                <Cpu className="h-4 w-4 text-[#80F1CC]" aria-hidden="true" />
                 vCPU Cores
               </Label>
-              <span className="font-mono text-sm font-semibold text-[#F8FAFC]">{cpu} vCPU</span>
+              <span className="df-tabular font-mono text-sm font-bold text-[#F3F9F7]">
+                {cpu} vCPU
+              </span>
             </div>
             <input
               id="cfg-cpu"
@@ -226,7 +229,7 @@ export function ResourceConfigurator({
               aria-valuetext={`${cpu} vCPU`}
               className="regina-slider w-full"
             />
-            <div className="mt-1.5 flex justify-between text-xs text-[#94A3B8]">
+            <div className="df-tabular mt-1.5 flex justify-between text-xs text-[#BDD1D6]">
               {CPU_STEPS.map((val) => (
                 <span key={val}>{val}</span>
               ))}
@@ -237,7 +240,9 @@ export function ResourceConfigurator({
           <div>
             <div className="mb-2 flex items-center justify-between">
               <Label htmlFor="cfg-ram">Memory (RAM)</Label>
-              <span className="font-mono text-sm font-semibold text-[#F8FAFC]">{ram} GB RAM</span>
+              <span className="df-tabular font-mono text-sm font-bold text-[#F3F9F7]">
+                {ram} GB RAM
+              </span>
             </div>
             <input
               id="cfg-ram"
@@ -254,7 +259,7 @@ export function ResourceConfigurator({
               aria-valuetext={`${ram} GB RAM`}
               className="regina-slider w-full"
             />
-            <div className="mt-1.5 flex justify-between text-xs text-[#94A3B8]">
+            <div className="df-tabular mt-1.5 flex justify-between text-xs text-[#BDD1D6]">
               {RAM_STEPS.map((val) => (
                 <span key={val}>{val} GB</span>
               ))}
@@ -265,10 +270,12 @@ export function ResourceConfigurator({
           <div>
             <div className="mb-2 flex items-center justify-between">
               <Label htmlFor="cfg-storage" className="inline-flex items-center gap-2">
-                <HardDrive className="h-4 w-4 text-[#22D3EE]" aria-hidden="true" />
+                <HardDrive className="h-4 w-4 text-[#80F1CC]" aria-hidden="true" />
                 NVMe SSD Storage
               </Label>
-              <span className="font-mono text-sm font-semibold text-[#F8FAFC]">{storage} GB SSD</span>
+              <span className="df-tabular font-mono text-sm font-bold text-[#F3F9F7]">
+                {storage} GB SSD
+              </span>
             </div>
             <input
               id="cfg-storage"
@@ -285,7 +292,7 @@ export function ResourceConfigurator({
               aria-valuetext={`${storage} GB SSD`}
               className="regina-slider w-full"
             />
-            <div className="mt-1.5 flex justify-between text-xs text-[#94A3B8]">
+            <div className="df-tabular mt-1.5 flex justify-between text-xs text-[#BDD1D6]">
               {STORAGE_STEPS.map((val) => (
                 <span key={val}>{val} GB</span>
               ))}
@@ -296,7 +303,9 @@ export function ResourceConfigurator({
           <div>
             <div className="mb-2 flex items-center justify-between">
               <Label htmlFor="cfg-transfer">Monthly Network Transfer</Label>
-              <span className="font-mono text-sm font-semibold text-[#F8FAFC]">{transferTb} TB</span>
+              <span className="df-tabular font-mono text-sm font-bold text-[#F3F9F7]">
+                {transferTb} TB
+              </span>
             </div>
             <input
               id="cfg-transfer"
@@ -313,7 +322,7 @@ export function ResourceConfigurator({
               aria-valuetext={`${transferTb} TB transfer`}
               className="regina-slider w-full"
             />
-            <div className="mt-1.5 flex justify-between text-xs text-[#94A3B8]">
+            <div className="df-tabular mt-1.5 flex justify-between text-xs text-[#BDD1D6]">
               {TRANSFER_STEPS.map((val) => (
                 <span key={val}>{val} TB</span>
               ))}
@@ -323,8 +332,8 @@ export function ResourceConfigurator({
           {/* Selects Grid */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
-              <Label htmlFor="cfg-region" className="mb-1.5 inline-flex items-center gap-1.5">
-                <MapPin className="h-3.5 w-3.5 text-[#22D3EE]" aria-hidden="true" />
+              <Label htmlFor="cfg-region" className="mb-2 inline-flex items-center gap-1.5">
+                <MapPin className="h-4 w-4 text-[#80F1CC]" aria-hidden="true" />
                 Preferred Region
               </Label>
               <Select
@@ -345,7 +354,7 @@ export function ResourceConfigurator({
             </div>
 
             <div>
-              <Label htmlFor="cfg-os" className="mb-1.5">
+              <Label htmlFor="cfg-os" className="mb-2">
                 Operating System
               </Label>
               <Select
@@ -369,7 +378,7 @@ export function ResourceConfigurator({
           {/* GPU Selector */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
-              <Label htmlFor="cfg-gpu" className="mb-1.5">
+              <Label htmlFor="cfg-gpu" className="mb-2">
                 Optional GPU Accelerator (Hourly)
               </Label>
               <Select
@@ -392,7 +401,7 @@ export function ResourceConfigurator({
 
             {gpu !== 'none' && (
               <div>
-                <Label htmlFor="cfg-gpu-hours" className="mb-1.5">
+                <Label htmlFor="cfg-gpu-hours" className="mb-2">
                   Estimated GPU hours / month (optional)
                 </Label>
                 <Input
@@ -413,14 +422,15 @@ export function ResourceConfigurator({
           </div>
 
           {/* Automated Backups Toggle */}
-          <div className="flex items-center justify-between gap-4 rounded-xl border border-[#243049] bg-[#0B1220] p-4">
+          <div className="flex items-center justify-between gap-4 rounded-[12px] border border-[#335058] bg-[#07191F] p-4">
             <div>
-              <Label htmlFor="cfg-backup" className="inline-flex items-center gap-2 text-sm font-semibold">
-                <ShieldCheck className="h-4 w-4 text-[#10B981]" aria-hidden="true" />
+              <Label htmlFor="cfg-backup" className="inline-flex items-center gap-2 text-sm">
+                <ShieldCheck className="h-4 w-4 text-[#80F1CC]" aria-hidden="true" />
                 Automated Daily Backups
               </Label>
-              <p className="mt-0.5 text-xs text-[#94A3B8]">
-                Proposed +£{pricingRules.backup_monthly_gbp.toFixed(2)}/month for automated snapshots.
+              <p className="mt-1 text-xs text-[#BDD1D6]">
+                Proposed +£{pricingRules.backup_monthly_gbp.toFixed(2)}/month for automated
+                snapshots.
               </p>
             </div>
             <Switch
@@ -438,23 +448,24 @@ export function ResourceConfigurator({
       </Card>
 
       {/* Summary & Action */}
-      <Card className="flex flex-col justify-between border-[#364466] bg-[#0D1526] lg:col-span-5">
+      <Card
+        aria-live="polite"
+        className="df-tabular flex flex-col justify-between border-[#42606A] bg-[#0B2027] min-[900px]:col-span-5"
+      >
         <CardHeader>
-          <Badge variant="indigo" className="w-fit">
-            Proposed Estimate · GBP
+          <Badge variant="warn" className="w-fit">
+            V1 Proposed Estimate · GBP
           </Badge>
-          <div className="mt-4">
-            <div className="text-xs font-medium uppercase tracking-wider text-[#94A3B8]">
-              Estimated monthly compute
-            </div>
-            <div className="mt-1 flex items-baseline gap-2">
-              <span className="text-4xl font-bold tracking-tight text-[#F8FAFC]">
+          <div className="mt-4 rounded-[12px] border border-[#335058] bg-[#07191F] p-4">
+            <div className="df-tag text-[#80F1CC]">Estimated monthly compute</div>
+            <div className="mt-2 flex items-baseline gap-2">
+              <span className="text-4xl font-bold tracking-[-0.04em] text-[#F3F9F7]">
                 £{estimate.estimated_monthly_gbp.toFixed(2)}
               </span>
-              <span className="text-sm text-[#94A3B8]">/ month</span>
+              <span className="text-sm text-[#BDD1D6]">/ month</span>
             </div>
             {estimate.estimated_hourly_gbp !== null && (
-              <div className="mt-2 rounded-lg border border-[#22D3EE]/30 bg-[#22D3EE]/10 px-3 py-2 text-xs text-[#CFFAFE]">
+              <div className="mt-3 rounded-[10px] border border-[#FFCD88]/40 bg-[#FFCD88]/10 px-3 py-2 text-xs text-[#FFCD88]">
                 <strong>+ £{estimate.estimated_hourly_gbp.toFixed(2)} / hour</strong> (
                 {selectedGpuTier?.label}). Hourly GPU usage is tracked separately from monthly
                 compute.
@@ -469,29 +480,33 @@ export function ResourceConfigurator({
           </div>
         </CardHeader>
 
-        <CardContent className="space-y-5">
-          <dl className="space-y-2.5 border-y border-[#1E293B] py-4 text-sm">
-            <div className="flex justify-between">
-              <dt className="text-[#94A3B8]">Compute ({cpu} vCPU · {ram} GB · {storage} GB SSD)</dt>
-              <dd className="font-mono text-[#F8FAFC]">£{estimate.compute_monthly_gbp.toFixed(2)}</dd>
+        <CardContent className="space-y-6">
+          <dl className="space-y-3 border-y border-[#335058] py-4 text-sm">
+            <div className="flex justify-between gap-2">
+              <dt className="text-[#BDD1D6]">
+                Compute ({cpu} vCPU · {ram} GB · {storage} GB SSD)
+              </dt>
+              <dd className="font-mono font-semibold text-[#F3F9F7]">
+                £{estimate.compute_monthly_gbp.toFixed(2)}
+              </dd>
             </div>
-            <div className="flex justify-between">
-              <dt className="text-[#94A3B8]">Automated backups</dt>
-              <dd className="font-mono text-[#F8FAFC]">
+            <div className="flex justify-between gap-2">
+              <dt className="text-[#BDD1D6]">Automated backups</dt>
+              <dd className="font-mono font-semibold text-[#F3F9F7]">
                 {backup ? `£${estimate.backup_monthly_gbp.toFixed(2)}` : '£0.00'}
               </dd>
             </div>
-            <div className="flex justify-between">
-              <dt className="text-[#94A3B8]">Transfer ({transferTb} TB)</dt>
-              <dd className="font-mono text-[#F8FAFC]">
+            <div className="flex justify-between gap-2">
+              <dt className="text-[#BDD1D6]">Transfer ({transferTb} TB)</dt>
+              <dd className="font-mono font-semibold text-[#F3F9F7]">
                 {estimate.transfer_monthly_gbp > 0
                   ? `£${estimate.transfer_monthly_gbp.toFixed(2)}`
                   : 'Included'}
               </dd>
             </div>
-            <div className="flex justify-between">
-              <dt className="text-[#94A3B8]">Region &amp; OS</dt>
-              <dd className="text-[#E2E8F0]">
+            <div className="flex justify-between gap-2">
+              <dt className="text-[#BDD1D6]">Region &amp; OS</dt>
+              <dd className="font-semibold text-[#F3F9F7]">
                 {region} · {os}
               </dd>
             </div>
@@ -502,7 +517,7 @@ export function ResourceConfigurator({
           {savedRecord && (
             <Alert variant="success">
               <div className="flex items-start gap-2">
-                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#80F1CC]" aria-hidden="true" />
                 <div>
                   Configuration verified by server at{' '}
                   <strong>£{savedRecord.estimated_monthly_gbp.toFixed(2)}/month</strong> and saved.
@@ -522,9 +537,9 @@ export function ResourceConfigurator({
               {saving ? 'Verifying & saving...' : 'Save configuration & join waitlist'}
               <ArrowRight className="h-4 w-4" aria-hidden="true" />
             </Button>
-            <p className="text-xs leading-relaxed text-[#94A3B8]">
-              Proposed pre-launch estimate only. Saving your configuration helps us plan hardware
-              capacity—no payment, credit card, or binding reservation is required.
+            <p className="text-xs leading-relaxed text-[#BDD1D6]">
+              Proposed pre-launch estimate only. Saving your configuration records UK/EU capacity
+              demand—no payment card or binding reservation is required.
             </p>
           </div>
         </CardContent>

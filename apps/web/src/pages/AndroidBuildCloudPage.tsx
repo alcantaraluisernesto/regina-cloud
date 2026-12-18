@@ -25,6 +25,7 @@ import * as React from 'react';
 import { Link } from 'react-router-dom';
 import { WaitlistWizard } from '../components/WaitlistWizard';
 import { trackEvent } from '../lib/analytics';
+import { getRouteMeta } from '../lib/brand';
 import { useDocumentMeta } from '../lib/seo';
 
 const CAPABILITIES = [
@@ -78,10 +79,12 @@ export function AndroidBuildCloudPage() {
   const [ciProvider, setCiProvider] = React.useState('GitHub Actions');
   const [moduleCount, setModuleCount] = React.useState('20–60 Gradle modules');
 
-  useDocumentMeta(
-    'Android Build Cloud · Proposed Remote Gradle Compilation | Regina Cloud',
-    'Register early-access interest for proposed remote Gradle compilation, shared build cache, Android SDK images, dedicated CI runners, and parallel Android builds from £49/month.',
-  );
+  const meta = getRouteMeta('/products/android-build-cloud');
+  useDocumentMeta({
+    title: meta.title,
+    description: meta.description,
+    canonicalPath: '/products/android-build-cloud',
+  });
 
   React.useEffect(() => {
     trackEvent('product_view', {
@@ -93,31 +96,31 @@ export function AndroidBuildCloudPage() {
   const resourceSummary = `Android Build Cloud profile: ${teamSize}, ${moduleCount}, typical clean/CI build ${buildDuration}, CI: ${ciProvider}`;
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8 lg:py-16">
+    <div className="df-container py-12 lg:py-16">
       <Link
         to="/products"
-        className="inline-flex items-center gap-1.5 text-sm font-medium text-[#94A3B8] hover:text-[#22D3EE]"
+        className="inline-flex min-h-12 items-center gap-2 text-sm font-semibold text-[#BDD1D6] hover:text-[#80F1CC]"
       >
         <ArrowLeft className="h-4 w-4" aria-hidden="true" />
         Back to all products
       </Link>
 
       {/* Hero */}
-      <div className="mt-6 grid grid-cols-1 items-center gap-10 lg:grid-cols-12">
-        <div className="lg:col-span-7">
+      <div className="mt-4 grid grid-cols-1 items-center gap-8 min-[900px]:grid-cols-12">
+        <div className="space-y-4 min-[900px]:col-span-7">
           <div className="flex flex-wrap items-center gap-2">
-            <Badge variant="cyan">Proposed Specialist Product</Badge>
-            <Badge variant="indigo">From £49/month (Experimental)</Badge>
+            <Badge variant="warn">V1 Proposed Specialist Product</Badge>
+            <Badge variant="neutral">From £49/month (Experimental)</Badge>
           </div>
-          <h1 className="mt-4 text-4xl font-bold tracking-tight text-[#F8FAFC] sm:text-5xl">
+          <h1 className="df-display text-[#F3F9F7]">
             Android Build Cloud for faster Gradle compilation.
           </h1>
-          <p className="mt-4 text-lg leading-relaxed text-[#CBD5E1]">
+          <p className="df-measure text-base leading-relaxed text-[#BDD1D6] sm:text-lg">
             We are validating demand for a dedicated UK &amp; European Android build platform:
             remote Gradle compilation, shared build caches, pre-installed Android SDKs, dedicated
             machines, parallel builds, and automated tests—billed transparently in GBP.
           </p>
-          <div className="mt-6 flex flex-wrap gap-3">
+          <div className="flex flex-wrap gap-3 pt-2">
             <a
               href="#android-waitlist"
               className={buttonVariants({ variant: 'primary', size: 'lg' })}
@@ -134,13 +137,13 @@ export function AndroidBuildCloudPage() {
           </div>
         </div>
 
-        {/* Illustrative Future CLI Preview (explicitly non-executing) */}
-        <Card className="border-[#364466] bg-[#0B1220] lg:col-span-5">
-          <CardHeader className="border-b border-[#1E293B] pb-4">
-            <div className="flex items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-2 font-mono text-xs font-semibold text-[#22D3EE]">
+        {/* Illustrative Future CLI Preview */}
+        <Card className="bg-[#0B2027] min-[900px]:col-span-5">
+          <CardHeader className="border-b border-[#335058] pb-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="df-tag inline-flex items-center gap-2 text-[#80F1CC]">
                 <Terminal className="h-4 w-4" aria-hidden="true" />
-                ILLUSTRATIVE FUTURE CLI EXAMPLE
+                Illustrative future CLI
               </span>
               <Badge variant="neutral">Concept only</Badge>
             </div>
@@ -150,38 +153,38 @@ export function AndroidBuildCloudPage() {
             </CardDescription>
           </CardHeader>
           <CardContent className="pt-5">
-            <pre className="overflow-x-auto rounded-xl border border-[#1E293B] bg-[#060A11] p-4 font-mono text-sm leading-7 text-[#E2E8F0]">
+            <pre className="overflow-x-auto rounded-[12px] border border-[#335058] bg-[#07191F] p-4 font-mono text-sm leading-7 text-[#F3F9F7]">
               <code>
-                <span className="text-[#94A3B8]"># Proposed future CLI commands (concept preview)</span>
+                <span className="text-[#8FAAB1]"># Proposed future CLI commands (concept preview)</span>
                 {'\n'}
-                <span className="text-[#22D3EE]">$</span> regina login
+                <span className="text-[#80F1CC]">$</span> deployfin login
                 {'\n'}
-                <span className="text-[#22D3EE]">$</span> regina build assembleDebug
+                <span className="text-[#80F1CC]">$</span> deployfin build assembleDebug
                 {'\n'}
-                <span className="text-[#22D3EE]">$</span> regina build bundleRelease
+                <span className="text-[#80F1CC]">$</span> deployfin build bundleRelease
               </code>
             </pre>
-            <p className="mt-3 text-xs leading-relaxed text-[#94A3B8]">
-              Interested in direct Gradle remote cache or self-hosted GitHub Actions runners instead
-              of a CLI wrapper? Let us know in the form below.
+            <p className="mt-3 text-xs leading-relaxed text-[#BDD1D6]">
+              Prefer direct Gradle remote cache or self-hosted GitHub Actions runners instead of a
+              CLI wrapper? Tell us in the registration form below.
             </p>
           </CardContent>
         </Card>
       </div>
 
       {/* Capabilities grid */}
-      <section className="mt-16">
+      <section className="mt-16 border-t border-[#335058] pt-12">
         <Badge variant="neutral">Proposed Scope</Badge>
-        <h2 className="mt-3 text-3xl font-bold tracking-tight text-[#F8FAFC]">
+        <h2 className="df-h2 mt-3 text-[#F3F9F7]">
           What we are evaluating for Android engineering teams
         </h2>
-        <div className="mt-8 grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
+        <div className="mt-8 grid grid-cols-1 gap-4 min-[600px]:grid-cols-2 min-[900px]:grid-cols-3">
           {CAPABILITIES.map((cap) => {
             const Icon = cap.icon;
             return (
               <Card key={cap.title}>
                 <CardHeader>
-                  <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#33415E] bg-[#0B1220] text-[#22D3EE]">
+                  <div className="flex h-11 w-11 items-center justify-center rounded-[10px] border border-[#42606A] bg-[#07191F] text-[#80F1CC]">
                     <Icon className="h-5 w-5" aria-hidden="true" />
                   </div>
                   <CardTitle className="mt-3 text-lg">{cap.title}</CardTitle>
@@ -193,20 +196,27 @@ export function AndroidBuildCloudPage() {
         </div>
       </section>
 
-      {/* Team build profile selector feeding into real waitlist */}
-      <section className="mt-16 grid grid-cols-1 gap-8 lg:grid-cols-12" id="android-waitlist">
-        <Card className="lg:col-span-5">
+      {/* Team build profile selector + Waitlist */}
+      <section
+        className="mt-16 grid grid-cols-1 gap-8 border-t border-[#335058] pt-12 min-[900px]:grid-cols-12"
+        id="android-waitlist"
+      >
+        <Card className="min-[900px]:col-span-5">
           <CardHeader>
-            <Badge variant="indigo" className="w-fit">Optional Build Profile</Badge>
+            <Badge variant="mint" className="w-fit">
+              Optional Build Profile
+            </Badge>
             <CardTitle className="mt-2 text-xl">Describe your Android build workload</CardTitle>
             <CardDescription>
               Selecting your current setup pre-fills the workload notes in the early-access form so
-              we can prioritise the right hardware and Gradle caching model.
+              we can prioritise hardware and Gradle caching.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             <div>
-              <Label htmlFor="ab-team" className="mb-1.5">Android team size</Label>
+              <Label htmlFor="ab-team" className="mb-2">
+                Android team size
+              </Label>
               <Select id="ab-team" value={teamSize} onChange={(e) => setTeamSize(e.target.value)}>
                 <option>Solo developer / indie</option>
                 <option>3–10 Android engineers</option>
@@ -215,7 +225,9 @@ export function AndroidBuildCloudPage() {
               </Select>
             </div>
             <div>
-              <Label htmlFor="ab-modules" className="mb-1.5">Repository size</Label>
+              <Label htmlFor="ab-modules" className="mb-2">
+                Repository size
+              </Label>
               <Select
                 id="ab-modules"
                 value={moduleCount}
@@ -228,7 +240,9 @@ export function AndroidBuildCloudPage() {
               </Select>
             </div>
             <div>
-              <Label htmlFor="ab-duration" className="mb-1.5">Current clean / CI build time</Label>
+              <Label htmlFor="ab-duration" className="mb-2">
+                Current clean / CI build time
+              </Label>
               <Select
                 id="ab-duration"
                 value={buildDuration}
@@ -241,8 +255,14 @@ export function AndroidBuildCloudPage() {
               </Select>
             </div>
             <div>
-              <Label htmlFor="ab-ci" className="mb-1.5">Primary CI/CD provider</Label>
-              <Select id="ab-ci" value={ciProvider} onChange={(e) => setCiProvider(e.target.value)}>
+              <Label htmlFor="ab-ci" className="mb-2">
+                Primary CI/CD provider
+              </Label>
+              <Select
+                id="ab-ci"
+                value={ciProvider}
+                onChange={(e) => setCiProvider(e.target.value)}
+              >
                 <option>GitHub Actions</option>
                 <option>GitLab CI</option>
                 <option>Bitrise</option>
@@ -252,14 +272,14 @@ export function AndroidBuildCloudPage() {
               </Select>
             </div>
 
-            <div className="rounded-xl border border-[#243049] bg-[#0B1220] p-3.5 text-xs text-[#CBD5E1]">
-              <div className="font-semibold text-[#22D3EE]">Summary attached to registration</div>
+            <div className="rounded-[10px] border border-[#335058] bg-[#07191F] p-3.5 text-xs text-[#BDD1D6]">
+              <div className="font-semibold text-[#80F1CC]">Summary attached to registration</div>
               <p className="mt-1">{resourceSummary}</p>
             </div>
           </CardContent>
         </Card>
 
-        <div className="lg:col-span-7">
+        <div className="min-[900px]:col-span-7">
           <WaitlistWizard
             defaultProductSlug="android-build-cloud"
             defaultPlanSlug="android-team"

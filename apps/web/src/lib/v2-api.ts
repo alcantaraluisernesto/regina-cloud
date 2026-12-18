@@ -100,7 +100,7 @@ export const v2Api = {
     }),
 
   requestRecovery: (email: string) =>
-    v2Request<{ accepted: boolean; simulated_reset_token?: string }>('/auth/recover', {
+    v2Request<{ accepted: boolean }>('/auth/recover', {
       method: 'POST',
       body: JSON.stringify({ email }),
     }),
@@ -241,10 +241,14 @@ export const v2Api = {
       method: 'PUT',
       body: JSON.stringify(payload),
     }),
-  adminTestIntegration: (provider: IntegrationProvider, environment: RuntimeMode) =>
+  adminTestIntegration: (
+    provider: IntegrationProvider,
+    environment: RuntimeMode,
+    activate = false,
+  ) =>
     v2Request<{ ok: boolean; summary: string; missing_permissions: string[]; status: string }>(
       `/admin/integrations/${provider}/test`,
-      { method: 'POST', body: JSON.stringify({ environment, activate: true }) },
+      { method: 'POST', body: JSON.stringify({ environment, activate }) },
     ),
   adminRotateIntegration: (
     provider: IntegrationProvider,

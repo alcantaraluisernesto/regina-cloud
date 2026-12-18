@@ -1,8 +1,9 @@
 import * as React from 'react';
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import { Layout } from './components/Layout';
 import { CatalogueProvider } from './context/CatalogueContext';
 import { HomePage } from './pages/HomePage';
+import { NotFoundPage } from './pages/NotFoundPage';
 
 const ProductsPage = React.lazy(() =>
   import('./pages/ProductsPage').then((m) => ({ default: m.ProductsPage })),
@@ -43,7 +44,7 @@ const AdminIntegrationsPage = React.lazy(() =>
 
 function RouteFallback() {
   return (
-    <div className="mx-auto max-w-7xl px-4 py-20 text-center text-sm text-[#94A3B8]">
+    <div className="df-container py-20 text-center text-sm text-[#BDD1D6]" role="status">
       Loading page...
     </div>
   );
@@ -68,7 +69,7 @@ export function AppRoutes() {
             <Route path="/admin/integrations" element={<AdminIntegrationsPage />} />
             <Route path="/auth" element={<AuthPage />} />
             <Route path="/dashboard" element={<DashboardPage />} />
-            <Route path="*" element={<Navigate to="/" replace />} />
+            <Route path="*" element={<NotFoundPage />} />
           </Routes>
         </React.Suspense>
       </Layout>

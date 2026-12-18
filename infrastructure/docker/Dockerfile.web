@@ -4,9 +4,13 @@ FROM node:24-alpine AS builder
 WORKDIR /app
 
 ARG VITE_API_BASE_URL=/api/v1
-ARG VITE_SITE_URL=https://regina.167-233-144-148.sslip.io
+ARG VITE_SITE_URL=https://preview.167-233-144-148.sslip.io
+ARG VITE_BRAND_NAME=Deployfin
+ARG VITE_PREPROD_NOINDEX=false
 ENV VITE_API_BASE_URL=$VITE_API_BASE_URL \
-    VITE_SITE_URL=$VITE_SITE_URL
+    VITE_SITE_URL=$VITE_SITE_URL \
+    VITE_BRAND_NAME=$VITE_BRAND_NAME \
+    VITE_PREPROD_NOINDEX=$VITE_PREPROD_NOINDEX
 
 RUN corepack enable && corepack prepare pnpm@10.15.1 --activate
 

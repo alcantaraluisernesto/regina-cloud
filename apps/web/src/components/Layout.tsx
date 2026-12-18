@@ -1,25 +1,30 @@
-import { BrandMark, buttonVariants, cn } from '@regina/ui';
-import { Menu, X } from 'lucide-react';
+import { Alert, Logo, buttonVariants, cn } from '@regina/ui';
+import { Menu, WifiOff, X } from 'lucide-react';
 import * as React from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import { useCatalogue } from '../context/CatalogueContext';
 import { trackEvent } from '../lib/analytics';
+import { BRAND_NAME } from '../lib/brand';
 
 const NAV_ITEMS = [
   { label: 'Products', to: '/products' },
   { label: 'Pricing', to: '/pricing' },
-  { label: 'Infrastructure', to: '/infrastructure' },
-  { label: 'About', to: '/about' },
+  { label: 'Sign in', to: '/auth' },
 ];
 
 export function Layout({ children }: { children: React.ReactNode }) {
-  const { earlyAccessBanner, experiment } = useCatalogue();
-  const [mobileOpen, setMobileOpen] = React.useState(false);
+  const { experiment, privacyNoticeVersion } = useCatalogue();
+  const [drawerOpen, setDrawerOpen] = React.useState(false);
+  const [isOffline, setIsOffline] = React.useState(false);
   const location = useLocation();
+  const menuButtonRef = React.useRef<HTMLButtonElement>(null);
+  const drawerCloseRef = React.useRef<HTMLButtonElement>(null);
 
   React.useEffect(() => {
-    setMobileOpen(false);
-    window.scrollTo({ top: 0, behavior: 'auto' });
+    setDrawerOpen(false);
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    }
     trackEvent('page_view', {
       path: location.pathname,
       experiment_key: experiment?.experiment_key ?? null,
@@ -28,52 +33,111 @@ export function Layout({ children }: { children: React.ReactNode }) {
   }, [location.pathname, experiment?.experiment_key, experiment?.variant_key]);
 
   React.useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setMobileOpen(false);
+    if (typeof window === 'undefined') return;
+    const syncOnline = () => setIsOffline(!window.navigator.onLine);
+    syncOnline();
+    window.addEventListener('online', syncOnline);
+    window.addEventListener('offline', syncOnline);
+    return () => {
+      window.removeEventListener('online', syncOnline);
+      window.removeEventListener('offline', syncOnline);
     };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
+  React.useEffect(() => {
+    if (!drawerOpen) return;
+    const frame = window.requestAnimationFrame(() => {
+      drawerCloseRef.current?.focus();
+    });
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setDrawerOpen(false);
+        menuButtonRef.current?.focus();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [drawerOpen]);
+
+  const closeDrawerAndRestoreFocus = () => {
+    setDrawerOpen(false);
+    window.requestAnimationFrame(() => {
+      menuButtonRef.current?.focus();
+    });
+  };
+
   return (
-    <div className="flex min-h-screen flex-col bg-[#080C14] text-[#F8FAFC]">
+    <div className="flex min-h-[100dvh] flex-col bg-[#07191F] text-[#F3F9F7]">
       <a
         href="#main-content"
-        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-xl focus:bg-[#22D3EE] focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-[#080C14]"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-[10px] focus:bg-[#80F1CC] focus:px-4 focus:py-3 focus:text-sm focus:font-bold focus:text-[#07191F]"
       >
         Skip to main content
       </a>
 
-      {/* Pre-launch transparency strip */}
-      <div className="border-b border-[#1E293B] bg-[#0B111E] px-4 py-2 text-center text-xs text-[#CBD5E1]">
-        <span className="inline-flex items-center gap-2">
-          <span className="h-1.5 w-1.5 rounded-full bg-[#10B981]" aria-hidden="true" />
-          <span>{earlyAccessBanner}</span>
-        </span>
+      {/* Persistent Simulation Transparency Bar */}
+      <div className="border-b border-[#335058] bg-[#0B2027] py-2">
+        <div className="df-container flex flex-wrap items-center justify-between gap-2 text-xs text-[#BDD1D6]">
+          <span className="inline-flex items-center gap-2">
+            <span className="h-2 w-2 shrink-0 rounded-full bg-[#80F1CC]" aria-hidden="true" />
+            <strong className="df-tag text-[#80F1CC]">Simulation only</strong>
+            <span className="hidden sm:inline">
+              · Proposed UK &amp; European plans in GBP. No card required and no live servers
+              provisioned.
+            </span>
+          </span>
+          <Link
+            to="/waitlist"
+            className="font-semibold text-[#80F1CC] underline underline-offset-4 hover:text-[#F3F9F7]"
+          >
+            Early-access waitlist
+          </Link>
+        </div>
       </div>
 
+      {/* Offline Connection Alert */}
+      {isOffline && (
+        <div className="df-container pt-3">
+          <Alert variant="warn" className="flex items-center gap-3">
+            <WifiOff className="h-5 w-5 shrink-0" aria-hidden="true" />
+            <span>
+              You appear to be offline. Live GBP pricing, waitlist submission, and simulation
+              requests require a network connection.
+            </span>
+          </Alert>
+        </div>
+      )}
+
       {/* Primary Header */}
-      <header className="sticky top-0 z-40 border-b border-[#22D3EE]/30 bg-[#080C14]/92 backdrop-blur-md">
-        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
+      <header className="sticky top-0 z-40 border-b border-[#335058] bg-[#07191F]/95 backdrop-blur-md">
+        <div className="df-container flex h-[72px] items-center justify-between gap-4">
           <Link
             to="/"
-            className="inline-flex items-center gap-2.5 rounded-xl px-1 py-1 text-lg font-bold tracking-tight text-[#F8FAFC] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#22D3EE]"
+            aria-label={`${BRAND_NAME} home`}
+            className="inline-flex min-h-12 items-center rounded-[10px] px-1"
           >
-            <BrandMark />
-            <span>Regina Cloud</span>
+            <Logo size={30} brandName={BRAND_NAME} tone="dark" />
           </Link>
 
-          <nav aria-label="Primary navigation" className="hidden items-center gap-1 md:flex">
+          {/* Desktop nav (>= 900px per Section 03 breakpoint) */}
+          <nav
+            aria-label="Primary navigation"
+            className="hidden items-center gap-2 min-[900px]:flex"
+          >
             {NAV_ITEMS.map((item) => (
               <NavLink
                 key={item.to}
                 to={item.to}
                 className={({ isActive }) =>
                   cn(
-                    'rounded-xl px-3.5 py-2 text-sm font-medium transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#22D3EE]',
+                    'inline-flex min-h-12 items-center rounded-[10px] px-4 text-[15px] font-semibold transition-colors motion-reduce:transition-none',
                     isActive
-                      ? 'bg-[#111827] text-[#22D3EE]'
-                      : 'text-[#CBD5E1] hover:bg-[#111827]/70 hover:text-[#F8FAFC]',
+                      ? 'bg-[#112A32] text-[#80F1CC]'
+                      : 'text-[#BDD1D6] hover:bg-[#112A32] hover:text-[#F3F9F7]',
                   )
                 }
               >
@@ -81,185 +145,248 @@ export function Layout({ children }: { children: React.ReactNode }) {
               </NavLink>
             ))}
             <Link
-              to="/waitlist"
-              className={cn(buttonVariants({ variant: 'secondary', size: 'sm' }), 'ml-3')}
-            >
-              Join Waitlist
-            </Link>
-            <Link
               to="/dashboard"
-              className={cn(buttonVariants({ variant: 'primary', size: 'sm' }), 'ml-1.5')}
+              className={cn(buttonVariants({ variant: 'primary', size: 'md' }), 'ml-2')}
             >
-              Create Server
+              Plan a server
             </Link>
           </nav>
 
+          {/* Compact mobile/tablet drawer button (< 900px) */}
           <button
+            ref={menuButtonRef}
             type="button"
-            className="inline-flex items-center justify-center rounded-xl border border-[#33415E] p-2 text-[#F8FAFC] hover:bg-[#111827] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#22D3EE] md:hidden"
-            aria-expanded={mobileOpen}
-            aria-controls="mobile-nav"
-            aria-label={mobileOpen ? 'Close navigation menu' : 'Open navigation menu'}
-            onClick={() => setMobileOpen((prev) => !prev)}
+            className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-[10px] border border-[#42606A] bg-[#112A32] text-[#F3F9F7] hover:border-[#80F1CC] min-[900px]:hidden"
+            aria-expanded={drawerOpen}
+            aria-controls="mobile-nav-drawer"
+            aria-label={drawerOpen ? 'Close navigation menu' : 'Open navigation menu'}
+            onClick={() => setDrawerOpen((prev) => !prev)}
           >
-            {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+            {drawerOpen ? (
+              <X className="h-5 w-5" aria-hidden="true" />
+            ) : (
+              <Menu className="h-5 w-5" aria-hidden="true" />
+            )}
           </button>
         </div>
+      </header>
 
-        {mobileOpen && (
+      {/* Accessible Navigation Drawer (320px–899px) */}
+      {drawerOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-[#030B0E]/80 backdrop-blur-xs min-[900px]:hidden"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) closeDrawerAndRestoreFocus();
+          }}
+        >
           <nav
-            id="mobile-nav"
+            id="mobile-nav-drawer"
             aria-label="Mobile navigation"
-            className="border-t border-[#1E293B] bg-[#0B111E] px-4 py-4 md:hidden"
+            className="df-drawer-enter df-safe-bottom flex h-full w-full max-w-xs flex-col justify-between border-r border-[#42606A] bg-[#0B2027] p-5 shadow-2xl"
           >
-            <div className="flex flex-col gap-2">
-              {NAV_ITEMS.map((item) => (
-                <NavLink
-                  key={item.to}
-                  to={item.to}
-                  className={({ isActive }) =>
-                    cn(
-                      'rounded-xl px-3.5 py-2.5 text-sm font-medium',
-                      isActive ? 'bg-[#111827] text-[#22D3EE]' : 'text-[#E2E8F0] hover:bg-[#111827]',
-                    )
-                  }
+            <div className="space-y-6">
+              <div className="flex items-center justify-between border-b border-[#335058] pb-4">
+                <Logo size={26} brandName={BRAND_NAME} tone="dark" />
+                <button
+                  ref={drawerCloseRef}
+                  type="button"
+                  onClick={closeDrawerAndRestoreFocus}
+                  aria-label="Close navigation menu"
+                  className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-[10px] border border-[#42606A] bg-[#112A32] text-[#F3F9F7]"
                 >
-                  {item.label}
-                </NavLink>
-              ))}
-              <Link
-                to="/waitlist"
-                className={cn(buttonVariants({ variant: 'secondary', size: 'md' }), 'mt-2 w-full')}
-              >
-                Join Waitlist
-              </Link>
+                  <X className="h-5 w-5" aria-hidden="true" />
+                </button>
+              </div>
+
+              <div className="flex flex-col gap-2">
+                {NAV_ITEMS.map((item) => (
+                  <NavLink
+                    key={item.to}
+                    to={item.to}
+                    onClick={() => setDrawerOpen(false)}
+                    className={({ isActive }) =>
+                      cn(
+                        'inline-flex min-h-12 items-center rounded-[10px] px-4 text-base font-semibold',
+                        isActive
+                          ? 'bg-[#173640] text-[#80F1CC]'
+                          : 'text-[#F3F9F7] hover:bg-[#112A32]',
+                      )
+                    }
+                  >
+                    {item.label}
+                  </NavLink>
+                ))}
+                <Link
+                  to="/infrastructure"
+                  onClick={() => setDrawerOpen(false)}
+                  className="inline-flex min-h-12 items-center rounded-[10px] px-4 text-base font-semibold text-[#BDD1D6] hover:bg-[#112A32] hover:text-[#F3F9F7]"
+                >
+                  Infrastructure
+                </Link>
+                <Link
+                  to="/about"
+                  onClick={() => setDrawerOpen(false)}
+                  className="inline-flex min-h-12 items-center rounded-[10px] px-4 text-base font-semibold text-[#BDD1D6] hover:bg-[#112A32] hover:text-[#F3F9F7]"
+                >
+                  About
+                </Link>
+                <Link
+                  to="/waitlist"
+                  onClick={() => setDrawerOpen(false)}
+                  className="inline-flex min-h-12 items-center rounded-[10px] px-4 text-base font-semibold text-[#BDD1D6] hover:bg-[#112A32] hover:text-[#F3F9F7]"
+                >
+                  Join Waitlist
+                </Link>
+              </div>
+            </div>
+
+            <div className="space-y-3 border-t border-[#335058] pt-4">
               <Link
                 to="/dashboard"
+                onClick={() => setDrawerOpen(false)}
                 className={cn(buttonVariants({ variant: 'primary', size: 'md' }), 'w-full')}
               >
-                Create Server
+                Plan a server
               </Link>
+              <p className="text-xs text-[#BDD1D6]">
+                Simulation only · No card required · No live servers.
+              </p>
             </div>
           </nav>
-        )}
-      </header>
+        </div>
+      )}
 
       <main id="main-content" className="flex-1">
         {children}
       </main>
 
-      <footer className="border-t border-[#1E293B] bg-[#060A11]">
-        <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
-          <div className="grid grid-cols-1 gap-10 md:grid-cols-12">
-            <div className="md:col-span-5">
-              <Link to="/" className="inline-flex items-center gap-2.5 text-base font-bold text-[#F8FAFC]">
-                <BrandMark />
-                <span>Regina Cloud</span>
+      {/* Footer */}
+      <footer className="border-t border-[#335058] bg-[#051216]">
+        <div className="df-container py-12">
+          <div className="grid grid-cols-1 gap-10 min-[900px]:grid-cols-12">
+            <div className="space-y-4 min-[900px]:col-span-5">
+              <Link to="/" className="inline-flex min-h-12 items-center">
+                <Logo size={28} brandName={BRAND_NAME} tone="dark" />
               </Link>
-              <p className="mt-3 max-w-md text-sm leading-relaxed text-[#CBD5E1]">
-                Independent early-access validation programme for UK &amp; European cloud infrastructure.
-                All plans, pricing in GBP, and UK regions are proposed pre-launch offers—no payment,
-                binding reservation, or live server provisioning takes place on this site.
+              <p className="df-measure text-sm leading-relaxed text-[#BDD1D6]">
+                Cloud server planner and early-access validation workspace for UK &amp; European
+                developers. All GBP prices and server plans operate in Simulation mode—no payment
+                card, binding reservation, or live server provisioning occurs on this site.
               </p>
-              <p className="mt-3 text-xs text-[#94A3B8]">
-                Current pilot website hosted in Nuremberg, Germany. London and UK regions are proposed
-                for launch subject to validated demand.
+              <p className="text-xs text-[#8FAAB1]">
+                Pilot website hosted in Nuremberg, Germany. London and wider UK/EU regions are
+                proposed for launch subject to validated early-access demand.
               </p>
             </div>
 
-            <div className="md:col-span-3">
-              <h2 className="text-xs font-semibold uppercase tracking-wider text-[#22D3EE]">
-                Proposed Products
-              </h2>
-              <ul className="mt-3 space-y-2 text-sm text-[#CBD5E1]">
+            <div className="min-[900px]:col-span-3">
+              <h2 className="df-tag text-[#80F1CC]">Services</h2>
+              <ul className="mt-4 space-y-2.5 text-sm text-[#BDD1D6]">
                 <li>
-                  <Link to="/products/cloud-vps" className="hover:text-[#F8FAFC]">
-                    Cloud VPS
+                  <Link to="/products/cloud-vps" className="hover:text-[#F3F9F7] hover:underline">
+                    Cloud VPS (Simulation)
                   </Link>
                 </li>
                 <li>
-                  <Link to="/products/dedicated-servers" className="hover:text-[#F8FAFC]">
-                    Dedicated Servers
+                  <Link
+                    to="/products/dedicated-servers"
+                    className="hover:text-[#F3F9F7] hover:underline"
+                  >
+                    Dedicated Servers (Proposed)
                   </Link>
                 </li>
                 <li>
-                  <Link to="/products/gpu-cloud" className="hover:text-[#F8FAFC]">
-                    GPU Cloud
+                  <Link to="/products/gpu-cloud" className="hover:text-[#F3F9F7] hover:underline">
+                    GPU Cloud (Proposed)
                   </Link>
                 </li>
                 <li>
-                  <Link to="/products/android-build-cloud" className="hover:text-[#F8FAFC]">
-                    Android Build Cloud
+                  <Link
+                    to="/products/android-build-cloud"
+                    className="hover:text-[#F3F9F7] hover:underline"
+                  >
+                    Android Build Cloud (Proposed)
                   </Link>
                 </li>
                 <li>
-                  <Link to="/products/private-cloud" className="hover:text-[#F8FAFC]">
-                    Private Cloud
+                  <Link
+                    to="/products/private-cloud"
+                    className="hover:text-[#F3F9F7] hover:underline"
+                  >
+                    Private Cloud (Proposed)
                   </Link>
                 </li>
               </ul>
             </div>
 
-            <div className="md:col-span-2">
-              <h2 className="text-xs font-semibold uppercase tracking-wider text-[#22D3EE]">
-                Platform
-              </h2>
-              <ul className="mt-3 space-y-2 text-sm text-[#CBD5E1]">
+            <div className="min-[900px]:col-span-2">
+              <h2 className="df-tag text-[#80F1CC]">Platform</h2>
+              <ul className="mt-4 space-y-2.5 text-sm text-[#BDD1D6]">
                 <li>
-                  <Link to="/pricing" className="hover:text-[#F8FAFC]">
-                    Pricing &amp; Configurator
+                  <Link to="/pricing" className="hover:text-[#F3F9F7] hover:underline">
+                    Pricing &amp; Calculator
                   </Link>
                 </li>
                 <li>
-                  <Link to="/infrastructure" className="hover:text-[#F8FAFC]">
+                  <Link to="/dashboard" className="hover:text-[#F3F9F7] hover:underline">
+                    Plan a Server
+                  </Link>
+                </li>
+                <li>
+                  <Link to="/infrastructure" className="hover:text-[#F3F9F7] hover:underline">
                     Infrastructure
                   </Link>
                 </li>
                 <li>
-                  <Link to="/about" className="hover:text-[#F8FAFC]">
+                  <Link to="/about" className="hover:text-[#F3F9F7] hover:underline">
                     About
                   </Link>
                 </li>
                 <li>
-                  <Link to="/waitlist" className="hover:text-[#F8FAFC]">
+                  <Link to="/waitlist" className="hover:text-[#F3F9F7] hover:underline">
                     Join Waitlist
                   </Link>
                 </li>
               </ul>
             </div>
 
-            <div className="md:col-span-2">
-              <h2 className="text-xs font-semibold uppercase tracking-wider text-[#22D3EE]">
-                Trust &amp; Privacy
-              </h2>
-              <ul className="mt-3 space-y-2 text-sm text-[#CBD5E1]">
+            <div className="min-[900px]:col-span-2">
+              <h2 className="df-tag text-[#80F1CC]">Governance</h2>
+              <ul className="mt-4 space-y-2.5 text-sm text-[#BDD1D6]">
                 <li>
-                  <Link to="/privacy" className="hover:text-[#F8FAFC]">
+                  <Link to="/privacy" className="hover:text-[#F3F9F7] hover:underline">
                     Privacy Notice (UK GDPR)
                   </Link>
                 </li>
                 <li>
-                  <a href="/api/v1/openapi.json" className="hover:text-[#F8FAFC]">
+                  <Link to="/auth" className="hover:text-[#F3F9F7] hover:underline">
+                    Sign In (Demo)
+                  </Link>
+                </li>
+                <li>
+                  <a href="/api/v1/openapi.json" className="hover:text-[#F3F9F7] hover:underline">
                     OpenAPI Specification
                   </a>
                 </li>
                 <li>
-                  <Link to="/admin" className="hover:text-[#F8FAFC]">
+                  <Link to="/admin" className="hover:text-[#F3F9F7] hover:underline">
                     Validation Panel
                   </Link>
                 </li>
                 <li>
-                  <Link to="/admin/integrations" className="hover:text-[#F8FAFC]">
-                    Admin Integrations (V2)
+                  <Link to="/admin/integrations" className="hover:text-[#F3F9F7] hover:underline">
+                    Admin Integrations
                   </Link>
                 </li>
               </ul>
             </div>
           </div>
 
-          <div className="mt-10 flex flex-col items-start justify-between gap-3 border-t border-[#1E293B] pt-6 text-xs text-[#94A3B8] sm:flex-row sm:items-center">
-            <p>© {new Date().getFullYear()} Regina Cloud · Early-Access Commercial Validation</p>
-            <p>Currency: GBP (£) · Privacy Notice v2026-12-v1</p>
+          <div className="mt-10 flex flex-col items-start justify-between gap-3 border-t border-[#335058] pt-6 text-xs text-[#8FAAB1] sm:flex-row sm:items-center">
+            <p>
+              © {new Date().getFullYear()} {BRAND_NAME} · Simulation &amp; Early-Access Validation
+            </p>
+            <p>Currency: GBP (£) · Locale: en-GB · Privacy Notice {privacyNoticeVersion}</p>
           </div>
         </div>
       </footer>
