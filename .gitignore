@@ -1,0 +1,39 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Builds
+dist/
+build/
+*.tsbuildinfo
+
+# Environment & secrets (NEVER commit real .env files)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Runtime data & local databases
+data/
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+
+# Logs & reports
+*.log
+npm-debug.log*
+pnpm-debug.log*
+coverage/
+test-results/
+playwright-report/
+.lighthouseci/
+
+# OS & editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp

@@ -1,0 +1,43 @@
+# Production Caddyfile reference for Hetzner CX23 (167.233.144.148)
+# Preserves cms.167.233.144.148.sslip.io untouched.
+# Routes regina.167-233-144-148.sslip.io:
+#   /api/*  -> Fastify API (127.0.0.1:18089)
+#   /health -> Fastify API (127.0.0.1:18089) [preserves legacy "200 ok" contract]
+#   /*      -> Regina Cloud React + Vite Nginx container (127.0.0.1:18088)
+
+{
+	servers :443 {
+		protocols h1 h2
+	}
+}
+
+cms.167.233.144.148.sslip.io {
+	encode zstd gzip
+
+	reverse_proxy 127.0.0.1:8055
+}
+
+# Regina Cloud v1.0 managed
+regina.167-233-144-148.sslip.io {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		X-Frame-Options "DENY"
+		-Server
+	}
+
+	handle /api/* {
+		reverse_proxy 127.0.0.1:18089
+	}
+
+	handle /health {
+		reverse_proxy 127.0.0.1:18089
+	}
+
+	handle {
+		reverse_proxy 127.0.0.1:18088
+	}
+}

@@ -1,0 +1,80 @@
+services:
+  api:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/Dockerfile.api
+    image: regina-cloud-api:1.0.0
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      API_HOST: "0.0.0.0"
+      API_PORT: "3001"
+      SQLITE_DB_PATH: /data/regina-cloud.db
+      LEGACY_VOTES_DB_PATH: /legacy-data/regina.db
+    ports:
+      - "127.0.0.1:18089:3001"
+    volumes:
+      - regina_cloud_data:/data
+      - ${LEGACY_PREVIEW_DATA_DIR:-./infrastructure/docker/empty-legacy}:/legacy-data:ro
+    networks:
+      - regina_internal
+      - regina_outbound
+    read_only: true
+    tmpfs:
+      - /tmp:size=32m,noexec,nosuid
+    cap_drop:
+      - ALL
+    security_opt:
+      - "no-new-privileges:true"
+    mem_limit: 256m
+    cpus: 0.5
+    pids_limit: 64
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "3"
+
+  web:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/Dockerfile.web
+      args:
+        VITE_API_BASE_URL: /api/v1
+        VITE_SITE_URL: https://regina.167-233-144-148.sslip.io
+    image: regina-cloud-web:1.0.0
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:18088:8080"
+    networks:
+      - regina_internal
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,noexec,nosuid
+      - /var/cache/nginx:size=32m,noexec,nosuid
+    cap_drop:
+      - ALL
+    security_opt:
+      - "no-new-privileges:true"
+    mem_limit: 96m
+    cpus: 0.25
+    pids_limit: 64
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "3"
+
+volumes:
+  regina_cloud_data:
+
+networks:
+  regina_internal:
+    driver: bridge
+  regina_outbound:
+    driver: bridge

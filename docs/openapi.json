@@ -1,0 +1,641 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Regina Cloud Commercial Validation API",
+    "version": "1.0.0",
+    "description": "Backend API for Regina Cloud early-access demand validation, interactive GBP resource estimation, waitlist deduplication, privacy-preserving analytics, and protected commercial metrics."
+  },
+  "components": {
+    "securitySchemes": {
+      "AdminBearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Static server-configured admin token for GET /api/v1/admin/metrics."
+      }
+    },
+    "schemas": {}
+  },
+  "paths": {
+    "/health": {
+      "get": {
+        "summary": "Legacy-compatible plain-text health check",
+        "tags": [
+          "Health"
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string",
+                  "example": "ok"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/health": {
+      "get": {
+        "summary": "Structured API and storage availability check",
+        "tags": [
+          "Health"
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string"
+                    },
+                    "storage": {
+                      "type": "string"
+                    },
+                    "storage_detail": {
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "type": "string"
+                    },
+                    "uptime_seconds": {
+                      "type": "number"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": {
+                      "type": "string"
+                    },
+                    "storage": {
+                      "type": "string"
+                    },
+                    "storage_detail": {
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "type": "string"
+                    },
+                    "uptime_seconds": {
+                      "type": "number"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/products": {
+      "get": {
+        "summary": "List active proposed Regina Cloud products",
+        "tags": [
+          "Catalogue"
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/api/v1/products/{slug}": {
+      "get": {
+        "summary": "Get a single product and its proposed plans by slug",
+        "tags": [
+          "Catalogue"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9-]+$"
+            },
+            "in": "path",
+            "name": "slug",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/api/v1/plans": {
+      "get": {
+        "summary": "List proposed plans and CMS-managed configurator pricing rules",
+        "tags": [
+          "Catalogue"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-z0-9-]+$"
+            },
+            "in": "query",
+            "name": "product",
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/api/v1/configurations": {
+      "post": {
+        "summary": "Recalculate configuration estimate server-side and persist requested resources",
+        "tags": [
+          "Demand"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "cpu",
+                  "ram",
+                  "storage"
+                ],
+                "properties": {
+                  "product_slug": {
+                    "type": "string",
+                    "default": "cloud-vps"
+                  },
+                  "cpu": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 64
+                  },
+                  "ram": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 256
+                  },
+                  "storage": {
+                    "type": "integer",
+                    "minimum": 20,
+                    "maximum": 4000
+                  },
+                  "gpu": {
+                    "type": "string",
+                    "enum": [
+                      "none",
+                      "l4",
+                      "a10g",
+                      "h100"
+                    ]
+                  },
+                  "gpu_hours_per_month": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "region": {
+                    "type": "string",
+                    "enum": [
+                      "London",
+                      "Manchester",
+                      "Frankfurt",
+                      "Nuremberg",
+                      "Amsterdam"
+                    ]
+                  },
+                  "os": {
+                    "type": "string",
+                    "enum": [
+                      "Ubuntu",
+                      "Debian",
+                      "Rocky Linux",
+                      "AlmaLinux",
+                      "NixOS"
+                    ]
+                  },
+                  "backup": {
+                    "type": "boolean"
+                  },
+                  "transfer_tb": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 50
+                  },
+                  "lead_id": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "session_id": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/api/v1/waitlist": {
+      "post": {
+        "summary": "Register early-access interest with email deduplication and consent audit trail",
+        "tags": [
+          "Demand"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "email",
+                  "purchase_intent",
+                  "privacy_consent"
+                ],
+                "properties": {
+                  "email": {
+                    "type": "string",
+                    "format": "email"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "company": {
+                    "type": "string"
+                  },
+                  "product_slug": {
+                    "type": "string"
+                  },
+                  "plan_slug": {
+                    "type": "string"
+                  },
+                  "current_provider": {
+                    "type": "string"
+                  },
+                  "monthly_spend_gbp": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "preferred_region": {
+                    "type": "string"
+                  },
+                  "desired_resources": {
+                    "type": "string"
+                  },
+                  "purchase_intent": {
+                    "type": "string",
+                    "enum": [
+                      "immediately",
+                      "within_30_days",
+                      "within_3_months",
+                      "just_exploring"
+                    ]
+                  },
+                  "feedback_message": {
+                    "type": "string"
+                  },
+                  "configuration_id": {
+                    "type": "string"
+                  },
+                  "privacy_consent": {
+                    "type": "boolean"
+                  },
+                  "privacy_notice_version": {
+                    "type": "string"
+                  },
+                  "marketing_consent": {
+                    "type": "boolean"
+                  },
+                  "source_page": {
+                    "type": "string"
+                  },
+                  "utm_source": {
+                    "type": "string"
+                  },
+                  "utm_medium": {
+                    "type": "string"
+                  },
+                  "utm_campaign": {
+                    "type": "string"
+                  },
+                  "experiment_key": {
+                    "type": "string"
+                  },
+                  "experiment_variant": {
+                    "type": "string"
+                  },
+                  "website_url": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/api/v1/feedback": {
+      "post": {
+        "summary": "Record hosting frustrations and qualitative user feedback",
+        "tags": [
+          "Demand"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "message"
+                ],
+                "properties": {
+                  "lead_id": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "product_slug": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "category": {
+                    "type": "string"
+                  },
+                  "message": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 2000
+                  },
+                  "current_provider": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "website_url": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/api/v1/events": {
+      "post": {
+        "summary": "Record an allowlisted, PII-free first-party analytics event",
+        "tags": [
+          "Analytics"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "event_name",
+                  "path"
+                ],
+                "properties": {
+                  "event_name": {
+                    "type": "string",
+                    "enum": [
+                      "page_view",
+                      "product_view",
+                      "pricing_view",
+                      "plan_selected",
+                      "configurator_started",
+                      "configuration_completed",
+                      "waitlist_started",
+                      "waitlist_completed",
+                      "feedback_submitted"
+                    ]
+                  },
+                  "session_id": {
+                    "type": "string"
+                  },
+                  "visitor_id": {
+                    "type": "string"
+                  },
+                  "path": {
+                    "type": "string"
+                  },
+                  "product_slug": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "plan_slug": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "experiment_key": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "experiment_variant": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "utm_source": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "utm_medium": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "utm_campaign": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "referrer_domain": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "metadata": {
+                    "type": "object",
+                    "additionalProperties": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/api/v1/experiments/assign": {
+      "get": {
+        "summary": "Deterministically assign an active CMS experiment variant to an anonymous visitor",
+        "tags": [
+          "Analytics"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "query",
+            "name": "key",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "query",
+            "name": "visitor_id",
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/metrics": {
+      "get": {
+        "summary": "Protected commercial validation KPIs, funnel, hardware demand, and legacy votes",
+        "tags": [
+          "Admin"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 365,
+              "default": 30
+            },
+            "in": "query",
+            "name": "days",
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "AdminBearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    }
+  },
+  "servers": [
+    {
+      "url": "https://regina.167-233-144-148.sslip.io",
+      "description": "Production preview (Hetzner CX23 · Nuremberg)"
+    },
+    {
+      "url": "http://127.0.0.1:18089",
+      "description": "Local Fastify container"
+    }
+  ],
+  "tags": [
+    {
+      "name": "Health",
+      "description": "Availability and readiness checks"
+    },
+    {
+      "name": "Catalogue",
+      "description": "Products, proposed GBP plans, and configurator rates"
+    },
+    {
+      "name": "Demand",
+      "description": "Waitlist registration, configurations, and user feedback"
+    },
+    {
+      "name": "Analytics",
+      "description": "Privacy-preserving first-party event tracking and A/B experiments"
+    },
+    {
+      "name": "Admin",
+      "description": "Protected commercial validation metrics"
+    }
+  ]
+}

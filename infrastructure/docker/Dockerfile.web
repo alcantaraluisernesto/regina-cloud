@@ -1,0 +1,39 @@
+# syntax=docker/dockerfile:1.7
+
+FROM node:24-alpine AS builder
+WORKDIR /app
+
+ARG VITE_API_BASE_URL=/api/v1
+ARG VITE_SITE_URL=https://regina.167-233-144-148.sslip.io
+ENV VITE_API_BASE_URL=$VITE_API_BASE_URL \
+    VITE_SITE_URL=$VITE_SITE_URL
+
+RUN corepack enable && corepack prepare pnpm@10.15.1 --activate
+
+COPY package.json pnpm-workspace.yaml pnpm-lock.yaml tsconfig.base.json ./
+COPY packages/types/package.json packages/types/
+COPY packages/validation/package.json packages/validation/
+COPY packages/ui/package.json packages/ui/
+COPY apps/web/package.json apps/web/
+
+RUN pnpm install --frozen-lockfile --filter @regina/web...
+
+COPY packages/types packages/types
+COPY packages/validation packages/validation
+COPY packages/ui packages/ui
+COPY apps/web apps/web
+
+RUN pnpm --filter @regina/types build \
+ && pnpm --filter @regina/validation build \
+ && pnpm --filter @regina/ui build \
+ && pnpm --filter @regina/web build
+
+FROM nginxinc/nginx-unprivileged:1.27-alpine AS runner
+
+COPY infrastructure/docker/nginx.conf /etc/nginx/conf.d/default.conf
+COPY --from=builder /app/apps/web/dist /usr/share/nginx/html
+
+EXPOSE 8080
+
+HEALTHCHECK --interval=15s --timeout=5s --start-period=5s --retries=3 \
+  CMD wget -q -O /dev/null http://127.0.0.1:8080/robots.txt || exit 1

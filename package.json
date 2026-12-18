@@ -1,0 +1,30 @@
+{
+  "name": "regina-cloud",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Regina Cloud early-access commercial validation platform for UK & European cloud infrastructure.",
+  "packageManager": "pnpm@10.15.1",
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "scripts": {
+    "dev": "pnpm --parallel --filter \"@regina/*\" dev",
+    "dev:api": "pnpm --filter @regina/api dev",
+    "dev:web": "pnpm --filter @regina/web dev",
+    "build": "pnpm --filter @regina/types build && pnpm --filter @regina/validation build && pnpm --filter @regina/ui build && pnpm --filter @regina/api build && pnpm --filter @regina/web build",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm --filter @regina/validation test && pnpm --filter @regina/api test && pnpm --filter @regina/web test",
+    "test:unit": "pnpm --filter @regina/validation test && pnpm --filter @regina/web test",
+    "test:integration": "pnpm --filter @regina/api test",
+    "test:e2e": "node tests/e2e/run-e2e.mjs",
+    "openapi:export": "pnpm --filter @regina/api openapi:export"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.3"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "esbuild"
+    ]
+  }
+}
