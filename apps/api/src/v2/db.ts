@@ -36,12 +36,20 @@ const DEFAULT_TEMPLATES = [
   ['minio', 'MinIO Object Storage', 'v2.0.0', 'marketplace', 4, 80, false, 'Post-pilot P1 marketplace template.'],
 ] as const;
 
-function loadMigrationSql(): string {
+const MIGRATION_FILES = [
+  { version: '001_v2_initial', file: '001_v2_initial.sql' },
+  {
+    version: '002_v2_1_simplified_registration_and_access',
+    file: '002_v2_1_simplified_registration_and_access.sql',
+  },
+] as const;
+
+function loadMigrationSql(fileName: string): string {
   const __dirname = dirname(fileURLToPath(import.meta.url));
   const candidates = [
-    resolve(__dirname, '../../../../infrastructure/postgres/migrations/001_v2_initial.sql'),
-    resolve(process.cwd(), 'infrastructure/postgres/migrations/001_v2_initial.sql'),
-    resolve(process.cwd(), '../../infrastructure/postgres/migrations/001_v2_initial.sql'),
+    resolve(__dirname, `../../../../infrastructure/postgres/migrations/${fileName}`),
+    resolve(process.cwd(), `infrastructure/postgres/migrations/${fileName}`),
+    resolve(process.cwd(), `../../infrastructure/postgres/migrations/${fileName}`),
   ];
   for (const p of candidates) {
     try {
@@ -50,7 +58,7 @@ function loadMigrationSql(): string {
       // try next path
     }
   }
-  throw new Error('Could not locate 001_v2_initial.sql migration file.');
+  throw new Error(`Could not locate ${fileName} migration file.`);
 }
 
 async function seedInitialData(db: V2Database): Promise<void> {
@@ -188,7 +196,10 @@ class PgliteDatabase implements V2Database {
 }
 
 export async function createV2Database(databaseUrl?: string): Promise<V2Database> {
-  const migrationSql = loadMigrationSql();
+  const migrations = MIGRATION_FILES.map((m) => ({
+    version: m.version,
+    sql: loadMigrationSql(m.file),
+  }));
   let db: V2Database;
 
   if (databaseUrl && databaseUrl.startsWith('postgres')) {
@@ -199,17 +210,24 @@ export async function createV2Database(databaseUrl?: string): Promise<V2Database
       connectionTimeoutMillis: 10_000,
     });
     db = new PgDatabase(pool);
-    await db.query(migrationSql);
+    for (const m of migrations) {
+      await db.query(m.sql);
+    }
   } else {
     const pglite = new PGlite(databaseUrl && databaseUrl !== ':memory:' ? databaseUrl : undefined);
     await pglite.waitReady;
-    await pglite.exec(migrationSql);
+    for (const m of migrations) {
+      await pglite.exec(m.sql);
+    }
     db = new PgliteDatabase(pglite);
   }
 
-  await db.query(
-    `INSERT INTO schema_migrations (version) VALUES ('001_v2_initial') ON CONFLICT (version) DO NOTHING`,
-  );
+  for (const m of migrations) {
+    await db.query(
+      `INSERT INTO schema_migrations (version) VALUES ($1) ON CONFLICT (version) DO NOTHING`,
+      [m.version],
+    );
+  }
   await seedInitialData(db);
   return db;
 }

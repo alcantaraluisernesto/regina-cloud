@@ -41,6 +41,7 @@ export interface HetznerAdapter {
   createServer(input: CreateProviderServerInput): Promise<ProviderServerInfo>;
   getServer(externalId: string): Promise<ProviderServerInfo | null>;
   powerAction(externalId: string, action: 'reboot' | 'power_off' | 'power_on'): Promise<ProviderServerInfo>;
+  resetServerPassword(externalId: string, cryptHash: string): Promise<void>;
   deleteServer(externalId: string): Promise<void>;
   listAllServers(): Promise<ProviderServerInfo[]>;
   verifyTemplateServices(externalId: string): Promise<{ ok: boolean; reason?: string }>;
@@ -58,6 +59,8 @@ export interface SimulatedHetznerFaults {
 export class SimulatedHetznerAdapter implements HetznerAdapter {
   readonly isSimulated = true;
   private servers = new Map<string, ProviderServerInfo>();
+  private cloudInitByOrderRef = new Map<string, string>();
+  private passwordHashByExternalId = new Map<string, string>();
   private rateLimitRemaining = 0;
   readonly faults: SimulatedHetznerFaults = {
     outOfStockLocations: new Set(),
@@ -73,6 +76,14 @@ export class SimulatedHetznerAdapter implements HetznerAdapter {
 
   injectOrphanServer(server: ProviderServerInfo): void {
     this.servers.set(server.external_id, server);
+  }
+
+  getLastCloudInitForTesting(orderRef: string): string | null {
+    return this.cloudInitByOrderRef.get(orderRef) ?? null;
+  }
+
+  getPasswordHashForTesting(externalId: string): string | null {
+    return this.passwordHashByExternalId.get(externalId) ?? null;
   }
 
   async testConnection(token: string, expectedProject?: string): Promise<ProviderTestResult> {
@@ -153,6 +164,7 @@ export class SimulatedHetznerAdapter implements HetznerAdapter {
     };
 
     this.servers.set(externalId, info);
+    this.cloudInitByOrderRef.set(input.external_order_ref, input.cloud_init_user_data);
 
     // VPS-03: Simulate lost network response AFTER cloud server was actually created!
     if (this.faults.loseResponseAfterCreateForOrder === input.external_order_ref) {
@@ -178,6 +190,13 @@ export class SimulatedHetznerAdapter implements HetznerAdapter {
     if (!found) throw new Error('SERVER_NOT_FOUND_IN_PROVIDER');
     found.status = action === 'power_off' ? 'off' : 'running';
     return { ...found };
+  }
+
+  async resetServerPassword(externalId: string, cryptHash: string): Promise<void> {
+    const found = this.servers.get(externalId);
+    if (!found) throw new Error('SERVER_NOT_FOUND_IN_PROVIDER');
+    if (!cryptHash.startsWith('$6$')) throw new Error('INVALID_CRYPT_HASH');
+    this.passwordHashByExternalId.set(externalId, cryptHash);
   }
 
   async deleteServer(externalId: string): Promise<void> {
@@ -264,6 +283,10 @@ export class LiveHetznerAdapter implements HetznerAdapter {
   }
 
   async powerAction(): Promise<ProviderServerInfo> {
+    throw new Error('LIVE_HETZNER_ACTION_DISABLED_IN_SIMULATION_BUILD');
+  }
+
+  async resetServerPassword(): Promise<void> {
     throw new Error('LIVE_HETZNER_ACTION_DISABLED_IN_SIMULATION_BUILD');
   }
 

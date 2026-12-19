@@ -688,6 +688,19 @@
         }
       }
     },
+    "/api/v2/auth/profile": {
+      "patch": {
+        "summary": "Update optional account display name and personal workspace name",
+        "tags": [
+          "V2 Auth"
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
     "/api/v2/auth/recover": {
       "post": {
         "summary": "Request password recovery token without disclosing account existence",
@@ -994,6 +1007,29 @@
     },
     "/api/v2/servers/{id}/actions": {
       "post": {
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/api/v2/servers/{id}/reset-password": {
+      "post": {
+        "summary": "Reset server password for password-access servers (independent of account password)",
+        "tags": [
+          "V2 Servers"
+        ],
         "parameters": [
           {
             "schema": {

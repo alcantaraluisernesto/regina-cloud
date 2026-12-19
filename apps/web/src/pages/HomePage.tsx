@@ -461,10 +461,10 @@ export function HomePage() {
               </div>
               <div className="flex flex-wrap gap-3">
                 <Link
-                  to="/dashboard"
+                  to="/auth?mode=register"
                   className={buttonVariants({ variant: 'primary', size: 'lg' })}
                 >
-                  Plan a server
+                  Get started free
                   <ArrowRight className="h-4 w-4" aria-hidden="true" />
                 </Link>
                 <Link

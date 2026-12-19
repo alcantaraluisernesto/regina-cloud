@@ -9,6 +9,7 @@ import { CatalogueProvider } from '../context/CatalogueContext';
 import { V2_PRERENDER_SNAPSHOT_PLANS } from '../lib/catalog-adapter';
 import { AndroidBuildCloudPage } from '../pages/AndroidBuildCloudPage';
 import { AuthPage } from '../pages/AuthPage';
+import { DashboardPage } from '../pages/DashboardPage';
 import { PricingPage } from '../pages/PricingPage';
 
 describe('Deployfin Web UI', () => {
@@ -28,9 +29,58 @@ describe('Deployfin Web UI', () => {
               kill_switch: false,
               currency: 'GBP',
               plans: V2_PRERENDER_SNAPSHOT_PLANS,
-              templates: [],
+              templates: [
+                {
+                  slug: 'docker',
+                  name: 'Docker Engine & Compose',
+                  version: 'v2.0.0',
+                  category: 'runtime',
+                  pilot_enabled: true,
+                  description: 'Docker',
+                },
+              ],
             }),
           };
+        }
+        if (url.endsWith('/api/v2/auth/me')) {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({
+              user: {
+                id: 'u1',
+                email: 'new-dev@example.co.uk',
+                name: null,
+                email_verified_at: null,
+                platform_role: 'customer',
+                mfa_enabled: false,
+                mfa_verified: false,
+              },
+              organization: {
+                id: 'o1',
+                name: 'Personal Workspace',
+                slug: 'personal-12345678',
+                role: 'owner',
+              },
+              runtime_mode: 'simulation',
+              kill_switch: false,
+            }),
+          };
+        }
+        if (url.endsWith('/api/v2/ssh-keys')) {
+          return { ok: true, status: 200, json: async () => ({ ssh_keys: [] }) };
+        }
+        if (url.endsWith('/api/v2/orders')) {
+          return { ok: true, status: 200, json: async () => ({ orders: [] }) };
+        }
+        if (url.endsWith('/api/v2/servers')) {
+          return { ok: true, status: 200, json: async () => ({ servers: [] }) };
+        }
+        if (url.endsWith('/api/v2/org/members')) {
+          return { ok: true, status: 200, json: async () => ({ members: [] }) };
+        }
+        if (url.endsWith('/api/v2/support/tickets')) {
+          return { ok: true, status: 200, json: async () => ({ tickets: [] }) };
         }
         if (url.endsWith('/waitlist')) {
           return {
@@ -108,7 +158,6 @@ describe('Deployfin Web UI', () => {
     expect(screen.getByText('160 GB SSD')).toBeInTheDocument();
     expect(screen.queryByText('50 GB SSD')).not.toBeInTheDocument();
 
-    // Verify API outage shows explicit unavailability & Retry button
     vi.stubGlobal(
       'fetch',
       vi.fn(async () => ({
@@ -200,20 +249,75 @@ describe('Deployfin Web UI', () => {
     expect(screen.getByText(/No remote builds are executed/i)).toBeInTheDocument();
   });
 
-  it('renders AuthPage separating Sign In / Create Account with synthetic-credentials warning and V1 waitlist separation', async () => {
+  it('V2.1 QA-01..04: renders minimal 2-field registration without name, org, SSH, plan, or card fields', () => {
     render(
-      <MemoryRouter>
-        <AuthPage />
+      <MemoryRouter initialEntries={['/auth?mode=register']}>
+        <CatalogueProvider>
+          <AuthPage />
+        </CatalogueProvider>
       </MemoryRouter>,
     );
 
-    expect(screen.getByText(/Create a Deployfin workspace account/i)).toBeInTheDocument();
-    expect(screen.getByText(/Simulation demo — use synthetic credentials only/i)).toBeInTheDocument();
+    expect(screen.getByText(/Create your Deployfin account/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/Email address/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/Account password/i)).toBeInTheDocument();
+    expect(screen.queryByLabelText(/Your name/i)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/Organisation/i)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/SSH/i)).not.toBeInTheDocument();
+
+    // Password visibility toggle works
+    const pwInput = screen.getByLabelText(/Account password/i);
+    expect(pwInput).toHaveAttribute('type', 'password');
+    fireEvent.click(screen.getByRole('button', { name: /Show password/i }));
+    expect(pwInput).toHaveAttribute('type', 'text');
+
+    // Separate required terms and optional marketing checkboxes
+    expect(screen.getByRole('checkbox', { name: /I accept the workspace Terms/i })).not.toBeChecked();
+    expect(screen.getByRole('checkbox', { name: /Optional: send me product updates/i })).not.toBeChecked();
+    expect(screen.getByRole('link', { name: /Join the V1 early-access waitlist instead/i })).toBeInTheDocument();
+  });
+
+  it('V2.1 QA-05, QA-06, QA-13: shows welcome state without empty metrics, preserves plan suggestion, and clears secrets when switching access method', async () => {
+    render(
+      <MemoryRouter initialEntries={['/dashboard?plan=developer']}>
+        <DashboardPage />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText(/What would you like to build\?/i)).toBeInTheDocument();
+    });
+
+    // Empty welcome hides empty metrics strip, shows both creation choices, unverified reminder, and editable plan suggestion
+    expect(screen.queryByText(/Monthly simulated spend/i)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Create with AI/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Configure manually/i })).toBeInTheDocument();
+    expect(screen.getByText(/Verify your email address before creating infrastructure/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Resend verification link/i })).toBeInTheDocument();
+    expect(screen.getByText(/Suggested plan from Pricing/i)).toBeInTheDocument();
+
+    // Open wizard manually -> Step 1 -> Step 2 Access -> enter custom password -> switch to SSH key -> back to password: secret must be cleared!
+    fireEvent.click(screen.getByRole('button', { name: /Configure manually/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Continue to Access/i }));
+
+    fireEvent.click(screen.getByRole('button', { name: /Set my own password/i }));
+    const customPw = screen.getByLabelText(
+      /Server password \(separate from your account password\)/i,
+    );
+    fireEvent.change(customPw, { target: { value: 'Tr7#kM9!vQ2$xL8pZ4' } });
+    expect(customPw).toHaveValue('Tr7#kM9!vQ2$xL8pZ4');
+
+    // Switch to SSH public key
+    fireEvent.click(screen.getByRole('radio', { name: /SSH public key/i }));
     expect(
-      screen.getByText(/V1 waitlist signups never create accounts automatically/i),
-    ).toBeInTheDocument();
+      screen.queryByLabelText(/Server password \(separate from your account password\)/i),
+    ).not.toBeInTheDocument();
+
+    // Switch back to Server password -> password mode reset to generate & custom password wiped
+    fireEvent.click(screen.getByRole('radio', { name: /Server password/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Set my own password/i }));
     expect(
-      screen.getByRole('link', { name: /Join the V1 early-access waitlist instead/i }),
-    ).toBeInTheDocument();
+      screen.getByLabelText(/Server password \(separate from your account password\)/i),
+    ).toHaveValue('');
   });
 });

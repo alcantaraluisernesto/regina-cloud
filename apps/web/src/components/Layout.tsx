@@ -9,7 +9,7 @@ import { BRAND_NAME } from '../lib/brand';
 const NAV_ITEMS = [
   { label: 'Products', to: '/products' },
   { label: 'Pricing', to: '/pricing' },
-  { label: 'Sign in', to: '/auth' },
+  { label: 'Sign in', to: '/auth?mode=login' },
 ];
 
 export function Layout({ children }: { children: React.ReactNode }) {
@@ -145,10 +145,10 @@ export function Layout({ children }: { children: React.ReactNode }) {
               </NavLink>
             ))}
             <Link
-              to="/dashboard"
+              to="/auth?mode=register"
               className={cn(buttonVariants({ variant: 'primary', size: 'md' }), 'ml-2')}
             >
-              Plan a server
+              Get started free
             </Link>
           </nav>
 
@@ -242,14 +242,14 @@ export function Layout({ children }: { children: React.ReactNode }) {
 
             <div className="space-y-3 border-t border-[#335058] pt-4">
               <Link
-                to="/dashboard"
+                to="/auth?mode=register"
                 onClick={() => setDrawerOpen(false)}
                 className={cn(buttonVariants({ variant: 'primary', size: 'md' }), 'w-full')}
               >
-                Plan a server
+                Get started free
               </Link>
               <p className="text-xs text-[#BDD1D6]">
-                Simulation only · No card required · No live servers.
+                Free account · No card required · Simulation only.
               </p>
             </div>
           </nav>

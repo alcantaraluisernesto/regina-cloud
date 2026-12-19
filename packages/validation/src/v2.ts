@@ -2,7 +2,9 @@ import { z } from 'zod';
 import {
   ALLOWED_TEMPLATES,
   HETZNER_LOCATIONS,
+  SERVER_ACCESS_METHODS,
   SERVER_IMAGES,
+  validateServerPassword,
 } from './v2-client.js';
 
 export * from './v2-client.js';
@@ -81,9 +83,26 @@ export const v2RegisterSchema = z.object({
     .string()
     .min(10, 'Password must be at least 10 characters.')
     .max(128, 'Password must be 128 characters or fewer.'),
+  accept_terms: z
+    .boolean()
+    .default(true)
+    .refine((v) => v === true, {
+      message: 'Please accept the Terms and Privacy Notice to create your account.',
+    }),
+  privacy_notice_version: z.string().trim().min(1).max(64).default('2026-12-v1'),
+  marketing_consent: z.boolean().default(false),
   name: z.string().trim().min(1).max(120).optional(),
   organization_name: z.string().trim().min(2).max(120).optional(),
 });
+
+export const v2ProfileUpdateSchema = z
+  .object({
+    name: z.string().trim().max(120).optional(),
+    organization_name: z.string().trim().min(2).max(120).optional(),
+  })
+  .refine((data) => data.name !== undefined || data.organization_name !== undefined, {
+    message: 'Provide at least one profile field to update.',
+  });
 
 export const v2LoginSchema = z.object({
   email: z.string().trim().email().max(254),
@@ -144,21 +163,80 @@ export const v2QuoteCreateSchema = z.object({
   gpu_hours_estimate: z.coerce.number().int().min(1).max(744).nullable().optional(),
 });
 
-export const v2OrderCreateSchema = z.object({
-  quote_id: z.string().uuid(),
-  ssh_key_id: z.string().uuid(),
-  expected_total_gbp_minor: z.coerce.number().int().min(1),
-  expected_quote_version: z.coerce.number().int().min(1),
-  accept_terms: z.literal(true),
-  idempotency_key: z.string().trim().min(8).max(128).optional(),
-  server_name: z
-    .string()
-    .trim()
-    .min(2)
-    .max(48)
-    .regex(/^[a-z0-9][a-z0-9-]*[a-z0-9]$/)
-    .optional(),
-});
+export const v2OrderCreateSchema = z
+  .object({
+    quote_id: z.string().uuid(),
+    access_method: z.enum(SERVER_ACCESS_METHODS).default('ssh_key'),
+    ssh_key_id: z.string().uuid().nullable().optional(),
+    password_mode: z.enum(['generate', 'custom']).optional(),
+    server_password: z.string().max(128).optional(),
+    expected_total_gbp_minor: z.coerce.number().int().min(1),
+    expected_quote_version: z.coerce.number().int().min(1),
+    accept_terms: z.literal(true),
+    idempotency_key: z.string().trim().min(8).max(128).optional(),
+    server_name: z
+      .string()
+      .trim()
+      .min(2)
+      .max(48)
+      .regex(/^[a-z0-9][a-z0-9-]*[a-z0-9]$/)
+      .optional(),
+  })
+  .superRefine((data, ctx) => {
+    if (data.access_method === 'ssh_key') {
+      if (!data.ssh_key_id) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['ssh_key_id'],
+          message: 'Select or add an SSH public key when using SSH key access.',
+        });
+      }
+      if (data.server_password) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['server_password'],
+          message: 'Do not send a server password when using SSH key access.',
+        });
+      }
+    } else if (data.access_method === 'password') {
+      if (data.ssh_key_id) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['ssh_key_id'],
+          message: 'SSH key must not be attached when using password access.',
+        });
+      }
+      const mode = data.password_mode ?? (data.server_password ? 'custom' : 'generate');
+      if (mode === 'custom') {
+        const check = validateServerPassword(data.server_password || '');
+        if (!check.ok) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ['server_password'],
+            message: check.message || 'Server password does not meet security requirements.',
+          });
+        }
+      }
+    }
+  });
+
+export const v2ServerPasswordResetSchema = z
+  .object({
+    password_mode: z.enum(['generate', 'custom']).default('generate'),
+    new_password: z.string().max(128).optional(),
+  })
+  .superRefine((data, ctx) => {
+    if (data.password_mode === 'custom') {
+      const check = validateServerPassword(data.new_password || '');
+      if (!check.ok) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['new_password'],
+          message: check.message || 'Server password does not meet security requirements.',
+        });
+      }
+    }
+  });
 
 export const v2ServerActionSchema = z.object({
   action: z.enum(['reboot', 'power_off', 'power_on', 'request_delete', 'confirm_delete']),

@@ -4,6 +4,8 @@ import {
   calculateV2QuoteBreakdown,
   DEFAULT_V2_CATALOG_PLANS,
   formatGbpMinor,
+  v2OrderCreateSchema,
+  validateServerPassword,
   validateSshPublicKey,
 } from './index.js';
 
@@ -114,4 +116,65 @@ test('VPS-08: Rejects private keys and malformed keys; accepts valid ed25519 pub
     'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMockPublicKeyPayloadForTestingReginaCloud123456 dev@regina',
   );
   assert.equal(valid.ok, true);
+});
+
+test('V2.1 QA-11 & orders schema: enforces strong server passwords and strict access_method credential rules', () => {
+  assert.equal(validateServerPassword('short1!A').ok, false);
+  assert.equal(validateServerPassword('alllowercase12345!').ok, false);
+  assert.equal(validateServerPassword('NoSymbolsHere12345').ok, false);
+  assert.equal(validateServerPassword('DeployfinStrong123!').ok, false);
+  assert.equal(validateServerPassword('Has Space Inside 1!A').ok, false);
+  assert.equal(validateServerPassword('Tr7#kM9!vQ2$xL8pZ4').ok, true);
+
+  const qId = '11111111-1111-4111-8111-111111111111';
+  const kId = '22222222-2222-4222-8222-222222222222';
+
+  assert.equal(
+    v2OrderCreateSchema.safeParse({
+      quote_id: qId,
+      access_method: 'password',
+      password_mode: 'generate',
+      expected_total_gbp_minor: 1499,
+      expected_quote_version: 1,
+      accept_terms: true,
+    }).success,
+    true,
+  );
+
+  assert.equal(
+    v2OrderCreateSchema.safeParse({
+      quote_id: qId,
+      access_method: 'password',
+      ssh_key_id: kId,
+      password_mode: 'generate',
+      expected_total_gbp_minor: 1499,
+      expected_quote_version: 1,
+      accept_terms: true,
+    }).success,
+    false,
+  );
+
+  assert.equal(
+    v2OrderCreateSchema.safeParse({
+      quote_id: qId,
+      access_method: 'ssh_key',
+      expected_total_gbp_minor: 1499,
+      expected_quote_version: 1,
+      accept_terms: true,
+    }).success,
+    false,
+  );
+
+  assert.equal(
+    v2OrderCreateSchema.safeParse({
+      quote_id: qId,
+      access_method: 'ssh_key',
+      ssh_key_id: kId,
+      server_password: 'Tr7#kM9!vQ2$xL8pZ4',
+      expected_total_gbp_minor: 1499,
+      expected_quote_version: 1,
+      accept_terms: true,
+    }).success,
+    false,
+  );
 });

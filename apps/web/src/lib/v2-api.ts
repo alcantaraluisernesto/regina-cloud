@@ -1,6 +1,8 @@
 import type {
   IntegrationProvider,
   RuntimeMode,
+  ServerAccessMethod,
+  ServerImageSpec,
   V2AiProposal,
   V2CatalogPlan,
   V2IntegrationSummary,
@@ -71,6 +73,9 @@ export const v2Api = {
   register: (payload: {
     email: string;
     password: string;
+    accept_terms: true;
+    privacy_notice_version?: string;
+    marketing_consent?: boolean;
     name?: string;
     organization_name?: string;
   }) =>
@@ -79,6 +84,12 @@ export const v2Api = {
       verification_required: boolean;
       simulated_verification_token?: string;
     }>('/auth/register', { method: 'POST', body: JSON.stringify(payload) }),
+
+  updateProfile: (payload: { name?: string; organization_name?: string }) =>
+    v2Request<{
+      user: { id: string; email: string; name: string | null };
+      organization: { id: string; name: string; slug: string; role: string };
+    }>('/auth/profile', { method: 'PATCH', body: JSON.stringify(payload) }),
 
   login: (payload: { email: string; password: string; totp_code?: string }) =>
     v2Request<{ session_token: string }>('/auth/login', {
@@ -135,6 +146,7 @@ export const v2Api = {
         pilot_enabled: boolean;
         description: string;
       }[];
+      images?: ServerImageSpec[];
     }>('/catalog'),
 
   listSshKeys: () => v2Request<{ ssh_keys: V2SshKey[] }>('/ssh-keys'),
@@ -174,15 +186,23 @@ export const v2Api = {
 
   createOrder: (payload: {
     quote_id: string;
-    ssh_key_id: string;
+    access_method: ServerAccessMethod;
+    ssh_key_id?: string | null;
+    password_mode?: 'generate' | 'custom';
+    server_password?: string;
     expected_total_gbp_minor: number;
     expected_quote_version: number;
     accept_terms: true;
     server_name?: string;
-  }) => v2Request<{ order: Record<string, unknown> }>('/orders', {
-    method: 'POST',
-    body: JSON.stringify(payload),
-  }),
+  }) =>
+    v2Request<{
+      order: Record<string, unknown>;
+      deduplicated?: boolean;
+      one_time_generated_password?: string;
+    }>('/orders', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
 
   createCheckout: (orderId: string) =>
     v2Request<{ checkout_session_id: string; checkout_url: string; is_simulated: boolean }>(
@@ -200,6 +220,20 @@ export const v2Api = {
     payload: { action: string; confirmation_token?: string },
   ) =>
     v2Request<Record<string, unknown>>(`/servers/${serverId}/actions`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  resetServerPassword: (
+    serverId: string,
+    payload: { password_mode: 'generate' | 'custom'; new_password?: string },
+  ) =>
+    v2Request<{
+      reset: boolean;
+      server_id: string;
+      password_reset_at: string;
+      one_time_generated_password?: string;
+    }>(`/servers/${serverId}/reset-password`, {
       method: 'POST',
       body: JSON.stringify(payload),
     }),

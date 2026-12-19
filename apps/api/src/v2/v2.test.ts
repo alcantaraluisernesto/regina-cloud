@@ -1075,3 +1075,356 @@ test('PAY-01..PAY-14, VPS-01..VPS-13 & OPS-01..OPS-10: Signed webhooks, deduplic
     await app.close();
   }
 });
+
+test('V2.1 QA-01..14 & QA-17: Simplified registration, unverified explore, password & SSH servers, cloud-init hashing, zero plaintext leaks, and independent recovery', async () => {
+  const { app, v2 } = await createTestHarness();
+  try {
+    // QA-01..04, 14: Register with ONLY email + password + accept_terms (no name, no org, no plan, no SSH key, no card)
+    const reg = await app.inject({
+      method: 'POST',
+      url: '/api/v2/auth/register',
+      payload: {
+        email: 'minimal-v21@example.co.uk',
+        password: 'AccountOnlyPassword123!',
+        accept_terms: true,
+        marketing_consent: false,
+      },
+    });
+    assert.equal(reg.statusCode, 201);
+    const regBody = reg.json();
+    const token = regBody.session_token as string;
+    const verifyToken = regBody.simulated_verification_token as string;
+    assert.equal(regBody.user.name, null);
+    assert.equal(regBody.organization.name, 'Personal Workspace');
+    assert.equal(regBody.organization.role, 'owner');
+
+    // Verify ZERO orders, servers, ssh_keys, payments, or Stripe customer created on signup
+    const [ordCnt, srvCnt, keyCnt, payCnt, orgRow] = await Promise.all([
+      v2.db.query<{ c: string }>('SELECT COUNT(*)::text AS c FROM orders'),
+      v2.db.query<{ c: string }>('SELECT COUNT(*)::text AS c FROM servers'),
+      v2.db.query<{ c: string }>('SELECT COUNT(*)::text AS c FROM ssh_keys'),
+      v2.db.query<{ c: string }>('SELECT COUNT(*)::text AS c FROM payments'),
+      v2.db.query<{ stripe_customer_id: string | null }>('SELECT stripe_customer_id FROM organizations LIMIT 1'),
+    ]);
+    assert.equal(Number(ordCnt.rows[0].c), 0);
+    assert.equal(Number(srvCnt.rows[0].c), 0);
+    assert.equal(Number(keyCnt.rows[0].c), 0);
+    assert.equal(Number(payCnt.rows[0].c), 0);
+    assert.equal(orgRow.rows[0].stripe_customer_id, null);
+
+    // QA-07: Repeating registration does not duplicate account or workspace
+    const dup = await app.inject({
+      method: 'POST',
+      url: '/api/v2/auth/register',
+      payload: {
+        email: 'MINIMAL-V21@example.co.uk',
+        password: 'AccountOnlyPassword123!',
+        accept_terms: true,
+      },
+    });
+    assert.equal(dup.statusCode, 409);
+
+    // QA-06: Unverified user can explore catalog, AI assistant, and quotes freely, but creating an order is blocked (403)
+    const catRes = await app.inject({ method: 'GET', url: '/api/v2/catalog' });
+    assert.equal(catRes.statusCode, 200);
+    assert.ok(Array.isArray(catRes.json().images) && catRes.json().images.length >= 3);
+
+    const quoteRes = await app.inject({
+      method: 'POST',
+      url: '/api/v2/quotes',
+      headers: { Authorization: `Bearer ${token}` },
+      payload: {
+        plan_slug: 'starter',
+        location: 'nbg1',
+        image: 'ubuntu-24.04',
+        templates: ['docker'],
+        managed_stack: true,
+      },
+    });
+    assert.equal(quoteRes.statusCode, 201);
+    const quote1 = quoteRes.json().quote;
+
+    const blockedOrder = await app.inject({
+      method: 'POST',
+      url: '/api/v2/orders',
+      headers: { Authorization: `Bearer ${token}` },
+      payload: {
+        quote_id: quote1.id,
+        access_method: 'password',
+        password_mode: 'generate',
+        expected_total_gbp_minor: quote1.breakdown.total_gbp_minor,
+        expected_quote_version: quote1.version,
+        accept_terms: true,
+      },
+    });
+    assert.equal(blockedOrder.statusCode, 403);
+    assert.equal(blockedOrder.json().error, 'EMAIL_NOT_VERIFIED');
+
+    // Profile update in settings works without affecting registration simplicity
+    const profRes = await app.inject({
+      method: 'PATCH',
+      url: '/api/v2/auth/profile',
+      headers: { Authorization: `Bearer ${token}` },
+      payload: { name: 'Jamie', organization_name: 'Jamie Labs' },
+    });
+    assert.equal(profRes.statusCode, 200);
+    assert.equal(profRes.json().user.name, 'Jamie');
+    assert.equal(profRes.json().organization.name, 'Jamie Labs');
+
+    // Verify email now
+    const verRes = await app.inject({
+      method: 'POST',
+      url: '/api/v2/auth/verify',
+      headers: { Authorization: `Bearer ${token}` },
+      payload: { token: verifyToken },
+    });
+    assert.equal(verRes.statusCode, 200);
+
+    // QA-11: Weak custom server password is rejected
+    const weakPwOrder = await app.inject({
+      method: 'POST',
+      url: '/api/v2/orders',
+      headers: { Authorization: `Bearer ${token}` },
+      payload: {
+        quote_id: quote1.id,
+        access_method: 'password',
+        password_mode: 'custom',
+        server_password: 'password123',
+        expected_total_gbp_minor: quote1.breakdown.total_gbp_minor,
+        expected_quote_version: quote1.version,
+        accept_terms: true,
+      },
+    });
+    assert.equal(weakPwOrder.statusCode, 400);
+
+    // QA-09 & QA-11: Create password-access server with server-generated password and ZERO SSH keys
+    const pwOrderRes = await app.inject({
+      method: 'POST',
+      url: '/api/v2/orders',
+      headers: { Authorization: `Bearer ${token}` },
+      payload: {
+        quote_id: quote1.id,
+        access_method: 'password',
+        password_mode: 'generate',
+        expected_total_gbp_minor: quote1.breakdown.total_gbp_minor,
+        expected_quote_version: quote1.version,
+        accept_terms: true,
+        server_name: 'pw-node-01',
+      },
+    });
+    assert.equal(pwOrderRes.statusCode, 201);
+    assert.equal(pwOrderRes.headers['cache-control'], 'no-store');
+    const pwOrderJson = pwOrderRes.json();
+    const generatedSecret = pwOrderJson.one_time_generated_password as string;
+    assert.ok(generatedSecret && generatedSecret.length >= 16);
+    assert.equal(pwOrderJson.order.access_method, 'password');
+    assert.equal(pwOrderJson.order.ssh_key_id, null);
+    assert.equal(pwOrderJson.order.server_password_crypt_hash, undefined);
+
+    // Provision password-access server in simulation
+    await app.inject({
+      method: 'POST',
+      url: `/api/v2/orders/${pwOrderJson.order.id}/checkout`,
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    const simPayRes = await app.inject({
+      method: 'POST',
+      url: `/api/v2/orders/${pwOrderJson.order.id}/simulate-payment`,
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    assert.equal(simPayRes.statusCode, 200);
+    await drainOutboxAndJobs(v2);
+
+    // QA-12: Verify cloud-init has $6$ SHA-512 crypt hash, PermitRootLogin no, MaxAuthTries 3, and ZERO plaintext password anywhere!
+    const pwCloudInit = v2.hetzner.getLastCloudInitForTesting(pwOrderJson.order.correlation_id);
+    assert.ok(pwCloudInit, 'Cloud-init must be rendered for password server');
+    assert.ok(pwCloudInit.includes('ssh_pwauth: true'));
+    assert.ok(pwCloudInit.includes('PermitRootLogin no'));
+    assert.ok(pwCloudInit.includes('MaxAuthTries 3'));
+    assert.ok(pwCloudInit.includes('passwd: "$6$'));
+    assert.equal(pwCloudInit.includes(generatedSecret), false, 'Plaintext password MUST NOT appear in cloud-init');
+
+    const [ordersDump, outboxDump, auditDump, mailDump, jobsDump] = await Promise.all([
+      v2.db.query('SELECT * FROM orders'),
+      v2.db.query('SELECT * FROM outbox'),
+      v2.db.query('SELECT * FROM audit_logs'),
+      v2.db.query('SELECT * FROM captured_emails'),
+      v2.db.query('SELECT * FROM deployment_jobs'),
+    ]);
+    for (const dump of [ordersDump, outboxDump, auditDump, mailDump, jobsDump]) {
+      assert.equal(
+        JSON.stringify(dump.rows).includes(generatedSecret),
+        false,
+        'Plaintext password MUST NOT appear in database tables, outbox, audit logs, or emails',
+      );
+    }
+
+    // Verify stored hash on order before account password recovery
+    const storedHashBefore = String(
+      (
+        await v2.db.query<{ server_password_crypt_hash: string }>(
+          'SELECT server_password_crypt_hash FROM orders WHERE id = $1',
+          [pwOrderJson.order.id],
+        )
+      ).rows[0].server_password_crypt_hash,
+    );
+    assert.ok(storedHashBefore.startsWith('$6$'));
+
+    // GET /orders strips server_password_crypt_hash
+    const listOrders = await app.inject({
+      method: 'GET',
+      url: '/api/v2/orders',
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    assert.equal(listOrders.json().orders[0].server_password_crypt_hash, undefined);
+
+    // Reset server password independently
+    const serversList = (
+      await app.inject({
+        method: 'GET',
+        url: '/api/v2/servers',
+        headers: { Authorization: `Bearer ${token}` },
+      })
+    ).json().servers;
+    assert.equal(serversList.length, 1);
+    assert.equal(serversList[0].access_method, 'password');
+    const pwServerId = serversList[0].id as string;
+
+    const resetSrvPw = await app.inject({
+      method: 'POST',
+      url: `/api/v2/servers/${pwServerId}/reset-password`,
+      headers: { Authorization: `Bearer ${token}` },
+      payload: { password_mode: 'generate' },
+    });
+    assert.equal(resetSrvPw.statusCode, 200);
+    assert.ok(resetSrvPw.json().one_time_generated_password);
+    assert.notEqual(resetSrvPw.json().one_time_generated_password, generatedSecret);
+
+    // QA-10: Create an SSH-key-only server without server password and verify PasswordAuthentication no
+    const sshAdd = await app.inject({
+      method: 'POST',
+      url: '/api/v2/ssh-keys',
+      headers: { Authorization: `Bearer ${token}` },
+      payload: { name: 'Dev ed25519', public_key: VALID_SSH_PUB },
+    });
+    assert.equal(sshAdd.statusCode, 201);
+    const sshKeyId = sshAdd.json().ssh_key.id as string;
+
+    const quote2 = (
+      await app.inject({
+        method: 'POST',
+        url: '/api/v2/quotes',
+        headers: { Authorization: `Bearer ${token}` },
+        payload: {
+          plan_slug: 'starter',
+          location: 'nbg1',
+          image: 'ubuntu-24.04',
+          templates: ['docker'],
+          managed_stack: false,
+        },
+      })
+    ).json().quote;
+
+    const sshOrderRes = await app.inject({
+      method: 'POST',
+      url: '/api/v2/orders',
+      headers: { Authorization: `Bearer ${token}` },
+      payload: {
+        quote_id: quote2.id,
+        access_method: 'ssh_key',
+        ssh_key_id: sshKeyId,
+        expected_total_gbp_minor: quote2.breakdown.total_gbp_minor,
+        expected_quote_version: quote2.version,
+        accept_terms: true,
+        server_name: 'ssh-node-01',
+      },
+    });
+    assert.equal(sshOrderRes.statusCode, 201);
+    assert.equal(sshOrderRes.json().order.access_method, 'ssh_key');
+    assert.equal(sshOrderRes.json().one_time_generated_password, undefined);
+
+    await app.inject({
+      method: 'POST',
+      url: `/api/v2/orders/${sshOrderRes.json().order.id}/checkout`,
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    await app.inject({
+      method: 'POST',
+      url: `/api/v2/orders/${sshOrderRes.json().order.id}/simulate-payment`,
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    await drainOutboxAndJobs(v2);
+
+    const sshCloudInit = v2.hetzner.getLastCloudInitForTesting(sshOrderRes.json().order.correlation_id);
+    assert.ok(sshCloudInit);
+    assert.ok(sshCloudInit.includes('ssh_pwauth: false'));
+    assert.ok(sshCloudInit.includes('PasswordAuthentication no'));
+    assert.ok(sshCloudInit.includes('PermitRootLogin no'));
+    assert.ok(sshCloudInit.includes('ssh_authorized_keys:'));
+
+    // Password reset on SSH-only server must be rejected (409)
+    const allSrvs = (
+      await app.inject({
+        method: 'GET',
+        url: '/api/v2/servers',
+        headers: { Authorization: `Bearer ${token}` },
+      })
+    ).json().servers;
+    const sshSrv = allSrvs.find((s: Record<string, unknown>) => s.name === 'ssh-node-01');
+    assert.equal(sshSrv.access_method, 'ssh_key');
+    const denyReset = await app.inject({
+      method: 'POST',
+      url: `/api/v2/servers/${sshSrv.id}/reset-password`,
+      headers: { Authorization: `Bearer ${token}` },
+      payload: { password_mode: 'generate' },
+    });
+    assert.equal(denyReset.statusCode, 409);
+
+    // Database-level CHECK constraint rejects invalid password/ssh combinations directly
+    await assert.rejects(
+      v2.db.query(
+        `UPDATE orders SET ssh_key_id = $1 WHERE id = $2`,
+        [sshKeyId, pwOrderJson.order.id],
+      ),
+    );
+
+    // QA-08: Account password recovery updates ONLY user password & revokes sessions; server password hash stays untouched!
+    await app.inject({
+      method: 'POST',
+      url: '/api/v2/auth/recover',
+      payload: { email: 'minimal-v21@example.co.uk' },
+    });
+    const recMail = await v2.db.query<{ body_text: string }>(
+      `SELECT body_text FROM captured_emails WHERE LOWER(to_email) = 'minimal-v21@example.co.uk' AND subject LIKE '%password reset%' ORDER BY created_at DESC LIMIT 1`,
+    );
+    const recTok = recMail.rows[0]?.body_text.match(/Password reset token:\s+([a-f0-9]+)/i)?.[1];
+    assert.ok(recTok);
+    const recConfirm = await app.inject({
+      method: 'POST',
+      url: '/api/v2/auth/recover/confirm',
+      payload: { token: recTok, new_password: 'NewAccountPassword999!' },
+    });
+    assert.equal(recConfirm.statusCode, 200);
+
+    // Server password crypt hash must be byte-for-byte unchanged
+    const storedHashAfter = String(
+      (
+        await v2.db.query<{ server_password_crypt_hash: string }>(
+          'SELECT server_password_crypt_hash FROM orders WHERE id = $1',
+          [pwOrderJson.order.id],
+        )
+      ).rows[0].server_password_crypt_hash,
+    );
+    assert.equal(storedHashAfter, storedHashBefore);
+
+    // Old session revoked, new account login works
+    const oldMe = await app.inject({
+      method: 'GET',
+      url: '/api/v2/auth/me',
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    assert.equal(oldMe.statusCode, 401);
+  } finally {
+    await app.close();
+  }
+});

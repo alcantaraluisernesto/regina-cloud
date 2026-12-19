@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-18T20:22:31.360Z",
+  "generated_at": "2026-12-19T07:34:20.083Z",
   "branch": "design/deployfin-redesign",
   "target": "Prerendered Deployfin Vite dist + Fastify V1/V2 API (http://127.0.0.1:18418/)",
   "measurement_type": "Lab (Lighthouse headless Chrome — separate from CrUX p75 field data)",
@@ -17,7 +17,7 @@
         "largest_contentful_paint": "0.8 s",
         "total_blocking_time": "0 ms",
         "cumulative_layout_shift": "0",
-        "speed_index": "0.8 s"
+        "speed_index": "1.0 s"
       }
     },
     "desktop": {
@@ -28,11 +28,11 @@
         "seo": 100
       },
       "metrics": {
-        "first_contentful_paint": "0.3 s",
-        "largest_contentful_paint": "0.3 s",
+        "first_contentful_paint": "0.2 s",
+        "largest_contentful_paint": "0.2 s",
         "total_blocking_time": "0 ms",
         "cumulative_layout_shift": "0",
-        "speed_index": "0.3 s"
+        "speed_index": "0.2 s"
       }
     }
   }

@@ -1,8 +1,8 @@
-# Deployfin Redesign — Delivery & QA Report (Pre-V2.1)
+# Deployfin Redesign & V2.1 Simplified Registration — Delivery & QA Report
 
 - **Branch**: `design/deployfin-redesign` (branched from `dbfd82a`)
-- **Isolated Pre-Production Preview**: `https://preview.167-233-144-148.sslip.io/` (`X-Robots-Tag: noindex, nofollow`, container `deployfin-preview-web` on `127.0.0.1:18090`)
-- **Untouched Production V2 Baseline**: `https://regina.167-233-144-148.sslip.io/` (`dbfd82a`, `127.0.0.1:18088` + `127.0.0.1:18089`)
+- **Isolated Pre-Production Preview**: `https://preview.167-233-144-148.sslip.io/` (`X-Robots-Tag: noindex, nofollow`, isolated stack: `deployfin-preview-web` on `127.0.0.1:18090`, `deployfin-preview-api` on `127.0.0.1:18091`, `deployfin-preview-postgres` internal network only, total RAM ~83 MiB)
+- **Untouched Production V2 Baseline**: `https://regina.167-233-144-148.sslip.io/` (`dbfd82a`, `127.0.0.1:18088` + `127.0.0.1:18089`, `regina-cloud-v2-postgres-1`)
 - **Untouched Directus CMS**: `https://cms.167.233.144.148.sslip.io/`
 - **Runtime Mode**: Simulation only (zero real payments, zero live servers, zero external paid calls)
 
@@ -54,18 +54,46 @@
 | :--- | :--- |
 | `pnpm build` (all 5 packages + 17 prerendered static HTML routes) | **PASS** |
 | `pnpm typecheck` (all 5 packages) | **PASS** |
-| `pnpm --filter @regina/validation test` | **PASS** (9/9) |
-| `pnpm --filter @regina/api test` (incl. `ID-04` no-HTTP-token recovery fix) | **PASS** (5/5 suites) |
-| `pnpm --filter @regina/web test` (Vitest + Testing Library) | **PASS** (7/7) |
+| `pnpm --filter @regina/validation test` | **PASS** (10/10, incl. V2.1 password & access-method rules) |
+| `pnpm --filter @regina/api test` (incl. `ID-04` + V2.1 QA-01..14 & QA-17) | **PASS** (6/6 suites) |
+| `pnpm --filter @regina/web test` (Vitest + Testing Library, incl. V2.1 UI) | **PASS** (8/8) |
 | Prerendered HTML without JS (10 route assertions: title, robots, canonical, JSON-LD, no Regina leakage) | **PASS** (10/10) |
-| Responsive overflow matrix (`320, 375, 390, 768, 1024, 1440, 1920px` × 6 routes + 200% zoom) | **PASS** (0 overflows, 0 console/page errors) |
+| Responsive overflow matrix (`320, 375, 390, 768, 1024, 1440, 1920px` × 6 routes + V2.1 Auth/Welcome/Wizard + 200% zoom) | **PASS** (0 overflows, 0 console/page errors) |
 | `prefers-reduced-motion: reduce` + Hero Starter↔Developer interaction | **PASS** |
+| V2.1 Browser E2E (`QA-05, 06, 09, 11, 15, 16, 18`) | **PASS** (Signup→Dashboard measured in **2.50 s**, target `< 30 s`) |
 | Lighthouse Lab — Mobile (`docs/lighthouse-summary.json`) | **100 / 100 / 100 / 100** (`FCP 0.8s`, `LCP 0.8s`, `TBT 0ms`, `CLS 0`) |
-| Lighthouse Lab — Desktop (`docs/lighthouse-summary.json`) | **100 / 100 / 100 / 100** (`FCP 0.3s`, `LCP 0.3s`, `TBT 0ms`, `CLS 0`) |
-| Live Isolated Preview HTTPS (`https://preview.167-233-144-148.sslip.io/`) | **PASS** (`HTTP 200`, `X-Robots-Tag: noindex, nofollow`, true `HTTP 404`, live `/api/v2/catalog`) |
+| Lighthouse Lab — Desktop (`docs/lighthouse-summary.json`) | **100 / 100 / 100 / 100** (`FCP 0.2s`, `LCP 0.2s`, `TBT 0ms`, `CLS 0`) |
+| Live Isolated Preview HTTPS (`https://preview.167-233-144-148.sslip.io/`) | **PASS** (8/8 live checks: `HTTP 200`, `noindex`, true `404`, V2.1 minimal signup → `Personal Workspace`, inline verification, password-access order + one-time generated password, simulated provisioning, independent server password reset) |
 | Untouched Production (`regina.167-233-144-148.sslip.io`) & Directus CMS | **PASS** (`HTTP 200`, zero downtime) |
 
 > **Lab vs Field Separation**: Lighthouse scores above are **lab measurements** against local prerendered production artifacts. Field Core Web Vitals targets (`LCP ≤ 2.5s`, `INP ≤ 200ms`, `CLS ≤ 0.1` at p75) must be verified separately once deployed on the approved custom domain with real user traffic.
+
+---
+
+## 2B. Deployfin V2.1 — Simplified Registration & Dual Server Access (18 Acceptance Cases)
+
+Implemented across `infrastructure/postgres/migrations/002_v2_1_simplified_registration_and_access.sql`, `packages/types`, `packages/validation`, `apps/api/src/v2/`, and `apps/web/src/pages/{AuthPage,DashboardPage}.tsx`:
+
+| Case | Requirement | Verification Evidence | Status |
+| :--- | :--- | :--- | :--- |
+| **QA-01** | Minimal registration (email + password + required terms + separate optional marketing; no name/org/SSH/plan/card) | `app.test.tsx`, `v2.test.ts`, live preview | **PASS** |
+| **QA-02** | Signup creates `Personal Workspace`, single owner membership, zero orders/servers/Stripe/AI calls | `v2.test.ts` + live preview | **PASS** |
+| **QA-03** | Public primary CTA `"Get started free"` → `/auth?mode=register`; `"Sign in"` preserved | `Layout.tsx`, `HomePage.tsx`, `HeroProposalPreview.tsx`, live HTML | **PASS** |
+| **QA-04** | Password Show/Hide toggle, password-manager autocomplete, inline validation, separate V1 waitlist link | `app.test.tsx`, `v21-auth-{390,1440}.png` | **PASS** |
+| **QA-05** | First access opens `/dashboard` welcome (`"What would you like to build?"`), hides empty 0/£0.00 metrics, preserves `?plan=` as editable suggestion without contracting | `app.test.tsx`, `v21-welcome-{390,1440}.png` | **PASS** |
+| **QA-06** | Unverified email can explore/quote freely via non-blocking reminder + Resend link; blocked (`403`) from creating infrastructure until verified | `v2.test.ts`, `app.test.tsx`, Chrome E2E | **PASS** |
+| **QA-07** | Optional name & workspace name editable later in Account & Profile (`PATCH /api/v2/auth/profile`) | `v2.test.ts`, `DashboardPage.tsx` | **PASS** |
+| **QA-08** | 3-step server wizard opens only by user choice (AI or manual); live GBP total updates; passwords never sent to AI | `v2.test.ts`, `DashboardPage.tsx` | **PASS** |
+| **QA-09** | Server created with `access_method: 'password'` (generated 20-char one-time password shown once with Copy + `Cache-Control: no-store`, or strong custom password) without SSH key | `v2.test.ts`, Chrome E2E, live preview | **PASS** |
+| **QA-10** | Server created with `access_method: 'ssh_key'` (existing or inline `.pub`, rejects private keys) keeps `PasswordAuthentication no` | `v2.test.ts`, `validation/src/v2.test.ts` | **PASS** |
+| **QA-11** | Strong server password validation (≥14 chars, upper/lower/digit/symbol, no spaces/weak words), Linux SHA-512 crypt `$6$` hashing, zero plaintext in DB/cloud-init/outbox/audit/emails | `validation/src/v2.test.ts`, `v2.test.ts`, `templates.ts` | **PASS** |
+| **QA-12** | Hardened cloud-init for both methods (`PermitRootLogin no`, user `regina`, `MaxAuthTries 3`, `fail2ban`); OS image support validated before payment | `v2.test.ts`, `templates.ts`, `DashboardPage.tsx` | **PASS** |
+| **QA-13** | Step 2 shows only selected method's fields; switching `password ↔ ssh_key` immediately wipes prior secret/selection | `app.test.tsx`, `v21-access-step-{390,1440}.png` | **PASS** |
+| **QA-14** | Account password recovery and server password reset (`POST /api/v2/servers/:id/reset-password`) are completely independent (`409` on `ssh_key` servers) | `v2.test.ts`, live preview | **PASS** |
+| **QA-15** | Responsive check at `320, 390, 768, 1440 px` with zero horizontal overflow across Auth, Welcome, and Wizard | Chrome E2E (`run-v21-e2e-qa.mjs`) | **PASS** |
+| **QA-16** | Reload preserves authenticated session; Sign out revokes session and redirects to `/auth?mode=login` | Chrome E2E (`run-v21-e2e-qa.mjs`) | **PASS** |
+| **QA-17** | Migration `002_v2_1_simplified_registration_and_access.sql` preserves legacy V2 accounts/orders/servers as `ssh_key` with DB `CHECK` constraints | `v2.test.ts` + live Postgres 17 bootstrap | **PASS** |
+| **QA-18** | Target `< 30 s` from opening `/auth?mode=register` to landing on `/dashboard` | Chrome E2E measured **2.50 s** (2,496 ms) | **PASS** |
 
 ---
 
@@ -94,12 +122,13 @@ Stored in `docs/visual-qa/`:
 - `before-auth-390.png` → `after-auth-390.png`
 - `before-auth-1440.png` → `after-auth-1440.png`
 - `after-dashboard-390.png` & `after-dashboard-1440.png`
+- V2.1 flows: `v21-auth-390.png`, `v21-auth-1440.png`, `v21-welcome-390.png`, `v21-welcome-1440.png`, `v21-access-step-390.png`, `v21-access-step-1440.png`
 
 ---
 
 ## 5. Isolated Preview Rollback
 
-To immediately tear down `deployfin-preview-web` and restore the pre-preview Caddyfile without affecting `regina.167-233-144-148.sslip.io`, `cms.167.233.144.148.sslip.io`, or databases:
+To immediately tear down `deployfin-preview-web`, `deployfin-preview-api`, `deployfin-preview-postgres`, and `deployfin-preview-net` and restore the pre-preview Caddyfile without affecting `regina.167-233-144-148.sslip.io`, `cms.167.233.144.148.sslip.io`, or production databases:
 
 ```bash
 ssh root@167.233.144.148 'bash /opt/deployfin-preview/rollback-preview.sh'

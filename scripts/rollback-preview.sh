@@ -6,7 +6,8 @@ set -euo pipefail
 
 BACKUP_CADDY="/var/backups/regina-cloud/Caddyfile.pre-deployfin-preview"
 
-docker rm -f deployfin-preview-web >/dev/null 2>&1 || true
+docker rm -f deployfin-preview-web deployfin-preview-api deployfin-preview-postgres >/dev/null 2>&1 || true
+docker network rm deployfin-preview-net >/dev/null 2>&1 || true
 
 if [[ -f "$BACKUP_CADDY" ]]; then
   cp "$BACKUP_CADDY" /etc/caddy/Caddyfile

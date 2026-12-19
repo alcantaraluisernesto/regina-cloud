@@ -125,10 +125,10 @@ export function HeroProposalPreview({ plans = [] }: HeroProposalPreviewProps) {
 
               <div className="flex flex-wrap items-center gap-x-6 gap-y-1 pt-1 text-sm">
                 <Link
-                  to="/dashboard"
+                  to="/auth?mode=register"
                   className="inline-flex min-h-12 items-center gap-1.5 font-semibold text-[#80F1CC] underline decoration-[#80F1CC]/50 underline-offset-4 hover:text-[#F3F9F7]"
                 >
-                  Plan a server in workspace
+                  Get started free
                   <ArrowRight className="h-4 w-4" aria-hidden="true" />
                 </Link>
                 <Link

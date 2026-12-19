@@ -73,6 +73,14 @@ export type HetznerLocationCode = 'nbg1' | 'fsn1' | 'hel1';
 
 export type ServerImageSlug = 'ubuntu-24.04' | 'debian-12' | 'rocky-9';
 
+export type ServerAccessMethod = 'password' | 'ssh_key';
+
+export interface ServerImageSpec {
+  slug: ServerImageSlug;
+  label: string;
+  supported_access_methods: ServerAccessMethod[];
+}
+
 export interface V2User {
   id: string;
   email: string;
@@ -211,6 +219,7 @@ export interface V2Order {
   organization_id: string;
   user_id: string;
   quote_id: string;
+  access_method: ServerAccessMethod;
   ssh_key_id: string | null;
   correlation_id: string;
   idempotency_key: string;
@@ -243,8 +252,10 @@ export interface V2Server {
   desired_state: ServerState;
   observed_state: ServerState;
   ip_address: string | null;
+  access_method: ServerAccessMethod;
   ssh_user: string;
   ssh_host_fingerprint: string | null;
+  password_reset_at?: string | null;
   monthly_price_gbp_minor: number;
   is_simulated: boolean;
   dispute_hold: boolean;

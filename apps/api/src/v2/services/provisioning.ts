@@ -183,10 +183,16 @@ export async function processProvisioningOrder(
   let providerServer = existingProviderServer;
   if (!providerServer) {
     try {
+      const accessMethod = (String(order.access_method || 'ssh_key') === 'password'
+        ? 'password'
+        : 'ssh_key') as 'password' | 'ssh_key';
       const cloudInit = renderHardenedCloudInit({
         server_name: String(order.server_name),
         ssh_user: 'regina',
-        ssh_public_key: String(order.ssh_public_key || ''),
+        access_method: accessMethod,
+        ssh_public_key: accessMethod === 'ssh_key' ? String(order.ssh_public_key || '') : undefined,
+        server_password_crypt_hash:
+          accessMethod === 'password' ? String(order.server_password_crypt_hash || '') : undefined,
         templates: breakdown.templates,
       });
 
@@ -196,12 +202,13 @@ export async function processProvisioningOrder(
         server_type: serverType,
         location: breakdown.location,
         image: breakdown.image,
-        ssh_public_key: String(order.ssh_public_key || ''),
+        ssh_public_key: accessMethod === 'ssh_key' ? String(order.ssh_public_key || '') : '',
         cloud_init_user_data: cloudInit,
         labels: {
           regina_order_ref: correlationId,
           regina_org_id: orgId,
           regina_env: runtime.mode,
+          regina_access_method: accessMethod,
         },
       });
     } catch (err) {
@@ -276,12 +283,13 @@ export async function processProvisioningOrder(
 
   // Upsert local servers row (UNIQUE order_id & external_order_ref guarantees at most ONE server per order!)
   const serverId = randomUUID();
+  const orderAccessMethod = String(order.access_method || 'ssh_key') === 'password' ? 'password' : 'ssh_key';
   const upsertServer = await ctx.db.query<{ id: string }>(
     `INSERT INTO servers (
        id, organization_id, order_id, external_provider, external_id, external_order_ref,
        name, plan_slug, location, image, templates, template_version, desired_state,
-       observed_state, ip_address, ssh_user, ssh_host_fingerprint, monthly_price_gbp_minor, is_simulated
-     ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::jsonb,$12,'active','installing_pending',$13,'regina',$14,$15,$16)
+       observed_state, ip_address, access_method, ssh_user, ssh_host_fingerprint, monthly_price_gbp_minor, is_simulated
+     ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::jsonb,$12,'active','installing_pending',$13,$14,'regina',$15,$16,$17)
      ON CONFLICT (order_id) DO UPDATE SET
        external_id = EXCLUDED.external_id,
        ip_address = EXCLUDED.ip_address,
@@ -302,6 +310,7 @@ export async function processProvisioningOrder(
       JSON.stringify(breakdown.templates),
       TEMPLATE_BUNDLE_VERSION,
       providerServer.ip_address,
+      orderAccessMethod,
       providerServer.ssh_host_fingerprint,
       breakdown.total_gbp_minor,
       providerServer.is_simulated,
@@ -378,13 +387,18 @@ export async function processProvisioningOrder(
 
   const publicBrand = process.env.PUBLIC_BRAND_NAME?.trim() || 'Deployfin';
   const simPrefix = providerServer.is_simulated ? '[Simulation only] ' : '';
+  const authNote =
+    orderAccessMethod === 'password'
+      ? 'Authenticate as non-root user regina with the server password set during creation (root SSH login is disabled).'
+      : 'Authenticate as non-root user regina using your selected SSH public key (password login is disabled).';
   await ctx.captureEmail({
     to: String(order.user_email),
     subject: `${simPrefix}Your ${publicBrand} server is ready (${correlationId})`,
-    body: `${simPrefix}Server ${String(order.server_name)} is active in ${breakdown.location}. Connect via: ssh regina@${providerServer.ip_address} (Host fingerprint: ${providerServer.ssh_host_fingerprint}). No private credentials are attached.${providerServer.is_simulated ? ' No live infrastructure was created and no real payment was charged.' : ''}`,
+    body: `${simPrefix}Server ${String(order.server_name)} is active in ${breakdown.location}. Connect via: ssh regina@${providerServer.ip_address} (Host fingerprint: ${providerServer.ssh_host_fingerprint}). ${authNote} No private credentials or passwords are included in this message.${providerServer.is_simulated ? ' No live infrastructure was created and no real payment was charged.' : ''}`,
     metadata: {
       correlation_id: correlationId,
       server_id: persistedServerId,
+      access_method: orderAccessMethod,
       is_simulated: providerServer.is_simulated,
     },
   });

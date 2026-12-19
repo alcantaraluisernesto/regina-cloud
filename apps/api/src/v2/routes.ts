@@ -7,20 +7,24 @@ import type {
   V2QuoteBreakdown,
 } from '@regina/types';
 import {
+  SERVER_IMAGE_SPECS,
   calculateV2QuoteBreakdown,
   formatGbpMinor,
+  isAccessMethodSupportedForImage,
   normalizeEmail,
   roundHalfUpDiv,
   v2AiProposalRequestSchema,
   v2IntegrationUpsertSchema,
   v2LoginSchema,
   v2OrderCreateSchema,
+  v2ProfileUpdateSchema,
   v2QuoteCreateSchema,
   v2RecoverConfirmSchema,
   v2RecoverRequestSchema,
   v2RegisterSchema,
   v2RuntimeUpdateSchema,
   v2ServerActionSchema,
+  v2ServerPasswordResetSchema,
   v2SshKeyCreateSchema,
   v2SupportTicketSchema,
   v2VerifyEmailSchema,
@@ -32,7 +36,9 @@ import { signStripeWebhookPayload } from './providers/stripe.js';
 import {
   computeSshKeyFingerprint,
   generateOpaqueToken,
+  generateStrongServerPassword,
   generateTotpSecret,
+  hashLinuxSha512Crypt,
   hashPassword,
   sanitizeText,
   sha256Hex,
@@ -58,6 +64,12 @@ interface AuthSessionInfo {
   reauth_at: string | null;
   organization_id: string;
   org_role: OrgRole;
+}
+
+function sanitizeOrderForApi<T extends Record<string, unknown>>(row: T): Omit<T, 'server_password_crypt_hash'> {
+  const clone = { ...row };
+  delete clone.server_password_crypt_hash;
+  return clone;
 }
 
 const VALID_PROVIDERS = new Set<IntegrationProvider>([
@@ -270,17 +282,32 @@ export async function registerV2Routes(
         const created = await ctx.db.transaction(async (tx) => {
           const userId = randomUUID();
           const orgId = randomUUID();
+          const trimmedOrg = parsed.data.organization_name?.trim();
+          const trimmedName = parsed.data.name?.trim();
           const orgName =
-            parsed.data.organization_name?.trim() ||
-            `${(parsed.data.name || emailNorm.split('@')[0]).slice(0, 40)}'s Workspace`;
-          const orgSlug = `${emailNorm.split('@')[0].replace(/[^a-z0-9]/g, '').slice(0, 20) || 'org'}-${orgId.slice(0, 8)}`;
+            trimmedOrg || (trimmedName ? `${trimmedName.slice(0, 40)}'s Workspace` : 'Personal Workspace');
+          const orgSlug = trimmedOrg
+            ? `${trimmedOrg.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 20) || 'org'}-${orgId.slice(0, 8)}`
+            : `personal-${orgId.slice(0, 8)}`;
 
           const insertedUser = await tx.query<{ id: string }>(
-            `INSERT INTO users (id, email_normalized, email, password_hash, name, platform_role)
-             VALUES ($1,$2,$3,$4,$5,'customer')
+            `INSERT INTO users (
+               id, email_normalized, email, password_hash, name, platform_role,
+               terms_accepted_at, privacy_notice_version, marketing_consent, marketing_consent_at
+             )
+             VALUES ($1,$2,$3,$4,$5,'customer',NOW(),$6,$7,$8)
              ON CONFLICT (email_normalized) DO NOTHING
              RETURNING id`,
-            [userId, emailNorm, parsed.data.email.trim(), pwHash, parsed.data.name ?? null],
+            [
+              userId,
+              emailNorm,
+              parsed.data.email.trim(),
+              pwHash,
+              trimmedName || null,
+              parsed.data.privacy_notice_version,
+              Boolean(parsed.data.marketing_consent),
+              parsed.data.marketing_consent ? new Date().toISOString() : null,
+            ],
           );
 
           // ID-02: Concurrent duplicate email registration returns 409 cleanly without creating duplicate org/membership!
@@ -589,6 +616,68 @@ export async function registerV2Routes(
     };
   });
 
+  app.patch(
+    '/api/v2/auth/profile',
+    {
+      schema: { tags: ['V2 Auth'], summary: 'Update optional account display name and personal workspace name' },
+    },
+    async (req, reply) => {
+      const auth = await authenticate(req, reply);
+      if (!auth) return;
+      const parsed = v2ProfileUpdateSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return reply.code(400).send({
+          error: 'VALIDATION_ERROR',
+          message: parsed.error.issues[0]?.message || 'Invalid profile update.',
+        });
+      }
+      if (parsed.data.name !== undefined) {
+        await ctx.db.query('UPDATE users SET name = $1, updated_at = NOW() WHERE id = $2', [
+          parsed.data.name.trim() || null,
+          auth.user_id,
+        ]);
+      }
+      if (parsed.data.organization_name !== undefined) {
+        if (auth.org_role !== 'owner') {
+          return reply.code(403).send({
+            error: 'FORBIDDEN',
+            message: 'Only workspace owners can rename the workspace.',
+          });
+        }
+        await ctx.db.query('UPDATE organizations SET name = $1, updated_at = NOW() WHERE id = $2', [
+          parsed.data.organization_name.trim(),
+          auth.organization_id,
+        ]);
+      }
+      const [userRes, orgRes] = await Promise.all([
+        ctx.db.query<{ name: string | null }>('SELECT name FROM users WHERE id = $1', [auth.user_id]),
+        ctx.db.query<{ id: string; name: string; slug: string }>(
+          'SELECT id, name, slug FROM organizations WHERE id = $1',
+          [auth.organization_id],
+        ),
+      ]);
+      await ctx.writeAudit({
+        actorUserId: auth.user_id,
+        organizationId: auth.organization_id,
+        action: 'account.profile_updated',
+        outcome: 'success',
+      });
+      return {
+        user: {
+          id: auth.user_id,
+          email: auth.email,
+          name: userRes.rows[0]?.name ?? null,
+        },
+        organization: {
+          id: auth.organization_id,
+          name: orgRes.rows[0]?.name ?? '',
+          slug: orgRes.rows[0]?.slug ?? '',
+          role: auth.org_role,
+        },
+      };
+    },
+  );
+
   app.post(
     '/api/v2/auth/recover',
     {
@@ -818,6 +907,7 @@ export async function registerV2Routes(
       tax_bps: runtime.tax_bps,
       plans: plans.filter((p) => p.is_active),
       templates: tplRes.rows,
+      images: SERVER_IMAGE_SPECS,
     };
   });
 
@@ -1175,13 +1265,47 @@ export async function registerV2Routes(
           };
         }
 
-        // Verify SSH public key belongs to this org
-        const sshRes = await tx.query<{ id: string }>(
-          'SELECT id FROM ssh_keys WHERE id = $1 AND organization_id = $2 LIMIT 1',
-          [parsed.data.ssh_key_id, auth.organization_id],
-        );
-        if (!sshRes.rows[0]) {
-          return { ok: false as const, status: 400, code: 'SSH_KEY_NOT_FOUND', message: 'Select a valid SSH public key.' };
+        const accessMethod = parsed.data.access_method;
+
+        // Verify selected OS image supports the requested access method BEFORE payment
+        if (!isAccessMethodSupportedForImage(breakdown.image, accessMethod)) {
+          return {
+            ok: false as const,
+            status: 422,
+            code: 'IMAGE_ACCESS_METHOD_UNSUPPORTED',
+            message: `Operating system ${breakdown.image} does not support ${accessMethod} access. Choose another method or image before continuing.`,
+          };
+        }
+
+        let resolvedSshKeyId: string | null = null;
+        let serverPasswordCryptHash: string | null = null;
+        let oneTimeGeneratedPassword: string | null = null;
+
+        if (accessMethod === 'ssh_key') {
+          const sshRes = await tx.query<{ id: string }>(
+            'SELECT id FROM ssh_keys WHERE id = $1 AND organization_id = $2 LIMIT 1',
+            [parsed.data.ssh_key_id, auth.organization_id],
+          );
+          if (!sshRes.rows[0]) {
+            return {
+              ok: false as const,
+              status: 400,
+              code: 'SSH_KEY_NOT_FOUND',
+              message: 'Select a valid SSH public key belonging to your workspace.',
+            };
+          }
+          resolvedSshKeyId = sshRes.rows[0].id;
+        } else {
+          const passwordMode =
+            parsed.data.password_mode ?? (parsed.data.server_password ? 'custom' : 'generate');
+          let plainPassword: string;
+          if (passwordMode === 'generate') {
+            plainPassword = generateStrongServerPassword(20);
+            oneTimeGeneratedPassword = plainPassword;
+          } else {
+            plainPassword = parsed.data.server_password || '';
+          }
+          serverPasswordCryptHash = hashLinuxSha512Crypt(plainPassword);
         }
 
         // Revalidate location availability in catalog
@@ -1228,16 +1352,18 @@ export async function registerV2Routes(
         await tx.query(`UPDATE quotes SET status = 'confirmed' WHERE id = $1`, [String(quote.id)]);
         const inserted = await tx.query<Record<string, unknown>>(
           `INSERT INTO orders (
-             id, organization_id, user_id, quote_id, ssh_key_id, correlation_id,
-             idempotency_key, status, environment, total_gbp_minor, currency, server_name, consent_recorded_at
-           ) VALUES ($1,$2,$3,$4,$5,$6,$7,'pending_payment',$8,$9,'GBP',$10,NOW())
+             id, organization_id, user_id, quote_id, access_method, ssh_key_id, server_password_crypt_hash,
+             correlation_id, idempotency_key, status, environment, total_gbp_minor, currency, server_name, consent_recorded_at
+           ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'pending_payment',$10,$11,'GBP',$12,NOW())
            RETURNING *`,
           [
             orderId,
             auth.organization_id,
             auth.user_id,
             String(quote.id),
-            parsed.data.ssh_key_id,
+            accessMethod,
+            resolvedSshKeyId,
+            serverPasswordCryptHash,
             correlationId,
             idemKey,
             runtime.mode,
@@ -1246,7 +1372,12 @@ export async function registerV2Routes(
           ],
         );
 
-        return { ok: true as const, deduplicated: false, order: inserted.rows[0] };
+        return {
+          ok: true as const,
+          deduplicated: false,
+          order: sanitizeOrderForApi(inserted.rows[0]),
+          oneTimeGeneratedPassword,
+        };
       });
 
       if (!result.ok) {
@@ -1259,12 +1390,22 @@ export async function registerV2Routes(
         action: 'order.created',
         outcome: 'success',
         correlationId: String(result.order.correlation_id),
-        metadata: { order_id: String(result.order.id), total_gbp_minor: Number(result.order.total_gbp_minor) },
+        metadata: {
+          order_id: String(result.order.id),
+          total_gbp_minor: Number(result.order.total_gbp_minor),
+          access_method: String(result.order.access_method || 'ssh_key'),
+        },
       });
 
+      if ('oneTimeGeneratedPassword' in result && result.oneTimeGeneratedPassword) {
+        reply.header('Cache-Control', 'no-store');
+      }
       return reply.code(result.deduplicated ? 200 : 201).send({
-        order: result.order,
+        order: sanitizeOrderForApi(result.order),
         deduplicated: result.deduplicated,
+        ...('oneTimeGeneratedPassword' in result && result.oneTimeGeneratedPassword
+          ? { one_time_generated_password: result.oneTimeGeneratedPassword }
+          : {}),
       });
     },
   );
@@ -1375,7 +1516,7 @@ export async function registerV2Routes(
        ORDER BY o.created_at DESC`,
       [auth.organization_id],
     );
-    return { orders: res.rows };
+    return { orders: res.rows.map((row) => sanitizeOrderForApi(row as Record<string, unknown>)) };
   });
 
   app.get<{ Params: { id: string } }>('/api/v2/orders/:id', async (req, reply) => {
@@ -1399,7 +1540,7 @@ export async function registerV2Routes(
       });
       return reply.code(404).send({ error: 'ORDER_NOT_FOUND', message: 'Order not found.' });
     }
-    return { order: res.rows[0] };
+    return { order: sanitizeOrderForApi(res.rows[0] as Record<string, unknown>) };
   });
 
   // VPS-05: Customer chooses alternate region or requests refund after post-payment stockout
@@ -1666,6 +1807,84 @@ export async function registerV2Routes(
 
     return reply.code(400).send({ error: 'UNSUPPORTED_ACTION' });
   });
+
+  app.post<{ Params: { id: string } }>(
+    '/api/v2/servers/:id/reset-password',
+    {
+      schema: {
+        tags: ['V2 Servers'],
+        summary: 'Reset server password for password-access servers (independent of account password)',
+      },
+    },
+    async (req, reply) => {
+      const auth = await authenticate(req, reply);
+      if (!auth) return;
+      if (auth.org_role === 'viewer') {
+        return reply.code(403).send({
+          error: 'FORBIDDEN',
+          message: 'Read-only members cannot reset server passwords.',
+        });
+      }
+      const parsed = v2ServerPasswordResetSchema.safeParse(req.body ?? {});
+      if (!parsed.success) {
+        return reply.code(400).send({
+          error: 'VALIDATION_ERROR',
+          message: parsed.error.issues[0]?.message || 'Invalid password reset request.',
+        });
+      }
+
+      const srvRes = await ctx.db.query<Record<string, unknown>>(
+        'SELECT * FROM servers WHERE id = $1 AND organization_id = $2 AND observed_state != $3 LIMIT 1',
+        [req.params.id, auth.organization_id, 'deleted'],
+      );
+      const srv = srvRes.rows[0];
+      if (!srv) {
+        return reply.code(404).send({ error: 'SERVER_NOT_FOUND', message: 'Server not found.' });
+      }
+      if (String(srv.access_method || 'ssh_key') !== 'password') {
+        return reply.code(409).send({
+          error: 'PASSWORD_ACCESS_DISABLED',
+          message:
+            'This server uses SSH key-only authentication. Password login is disabled to protect your server.',
+        });
+      }
+
+      let plainPassword: string;
+      let oneTimeGeneratedPassword: string | null = null;
+      if (parsed.data.password_mode === 'generate') {
+        plainPassword = generateStrongServerPassword(20);
+        oneTimeGeneratedPassword = plainPassword;
+      } else {
+        plainPassword = parsed.data.new_password || '';
+      }
+      const cryptHash = hashLinuxSha512Crypt(plainPassword);
+
+      if (srv.external_id) {
+        await ctx.hetzner.resetServerPassword(String(srv.external_id), cryptHash);
+      }
+      const updated = await ctx.db.query<{ password_reset_at: string }>(
+        'UPDATE servers SET password_reset_at = NOW(), updated_at = NOW() WHERE id = $1 RETURNING password_reset_at',
+        [String(srv.id)],
+      );
+
+      await ctx.writeAudit({
+        actorUserId: auth.user_id,
+        organizationId: auth.organization_id,
+        action: 'server.password_reset',
+        outcome: 'success',
+        correlationId: String(srv.external_order_ref),
+        metadata: { server_id: String(srv.id), mode: parsed.data.password_mode },
+      });
+
+      reply.header('Cache-Control', 'no-store');
+      return {
+        reset: true,
+        server_id: String(srv.id),
+        password_reset_at: updated.rows[0]?.password_reset_at ?? new Date().toISOString(),
+        ...(oneTimeGeneratedPassword ? { one_time_generated_password: oneTimeGeneratedPassword } : {}),
+      };
+    },
+  );
 
   app.get<{ Params: { id: string } }>('/api/v2/jobs/:id', async (req, reply) => {
     const auth = await authenticate(req, reply);

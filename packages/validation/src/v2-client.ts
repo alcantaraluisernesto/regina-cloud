@@ -1,7 +1,9 @@
 import type {
   AllowedTemplateSlug,
   HetznerLocationCode,
+  ServerAccessMethod,
   ServerImageSlug,
+  ServerImageSpec,
   V2CatalogPlan,
   V2QuoteBreakdown,
 } from '@regina/types';
@@ -32,6 +34,96 @@ export const PILOT_ENABLED_TEMPLATES: readonly AllowedTemplateSlug[] = [
 export const HETZNER_LOCATIONS = ['nbg1', 'fsn1', 'hel1'] as const satisfies readonly HetznerLocationCode[];
 
 export const SERVER_IMAGES = ['ubuntu-24.04', 'debian-12', 'rocky-9'] as const satisfies readonly ServerImageSlug[];
+
+export const SERVER_ACCESS_METHODS = ['password', 'ssh_key'] as const satisfies readonly ServerAccessMethod[];
+
+export const SERVER_IMAGE_SPECS: readonly ServerImageSpec[] = [
+  {
+    slug: 'ubuntu-24.04',
+    label: 'Ubuntu 24.04 LTS',
+    supported_access_methods: ['password', 'ssh_key'],
+  },
+  {
+    slug: 'debian-12',
+    label: 'Debian 12',
+    supported_access_methods: ['password', 'ssh_key'],
+  },
+  {
+    slug: 'rocky-9',
+    label: 'Rocky Linux 9',
+    supported_access_methods: ['password', 'ssh_key'],
+  },
+] as const;
+
+export function isAccessMethodSupportedForImage(
+  image: string,
+  method: ServerAccessMethod,
+): boolean {
+  const spec = SERVER_IMAGE_SPECS.find((item) => item.slug === image);
+  if (!spec) return false;
+  return spec.supported_access_methods.includes(method);
+}
+
+const WEAK_PASSWORD_FRAGMENTS = [
+  'password',
+  '123456',
+  'qwerty',
+  'letmein',
+  'welcome',
+  'admin123',
+  'deployfin',
+  'reginacloud',
+  'changeme',
+];
+
+export interface ServerPasswordValidationResult {
+  ok: boolean;
+  message?: string;
+  checks: {
+    minLength: boolean;
+    hasLower: boolean;
+    hasUpper: boolean;
+    hasDigit: boolean;
+    hasSymbol: boolean;
+    noWhitespace: boolean;
+    notCommonWeak: boolean;
+  };
+}
+
+export function validateServerPassword(raw: string): ServerPasswordValidationResult {
+  const lower = raw.toLowerCase();
+  const checks = {
+    minLength: raw.length >= 14 && raw.length <= 128,
+    hasLower: /[a-z]/.test(raw),
+    hasUpper: /[A-Z]/.test(raw),
+    hasDigit: /\d/.test(raw),
+    hasSymbol: /[^A-Za-z0-9\s]/.test(raw),
+    noWhitespace: !/\s/.test(raw),
+    notCommonWeak: !WEAK_PASSWORD_FRAGMENTS.some((frag) => lower.includes(frag)),
+  };
+
+  if (!checks.minLength) {
+    return { ok: false, checks, message: 'Server password must be between 14 and 128 characters.' };
+  }
+  if (!checks.noWhitespace) {
+    return { ok: false, checks, message: 'Server password cannot contain spaces or line breaks.' };
+  }
+  if (!checks.hasLower || !checks.hasUpper || !checks.hasDigit || !checks.hasSymbol) {
+    return {
+      ok: false,
+      checks,
+      message: 'Include uppercase, lowercase, a number, and a symbol (e.g. !@#%^&*).',
+    };
+  }
+  if (!checks.notCommonWeak) {
+    return {
+      ok: false,
+      checks,
+      message: 'Choose a unique password without common dictionary or brand words.',
+    };
+  }
+  return { ok: true, checks };
+}
 
 export const DEFAULT_V2_CATALOG_PLANS: V2CatalogPlan[] = [
   {
